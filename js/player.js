@@ -1,0 +1,294 @@
+// Celular: elegir perfil, controles privados de cada fase y reacciones.
+(function () {
+  'use strict';
+
+  const { JUEGOS, $, $$, esc, completar, toast, ahora, api } = window.NDJ;
+  const CLAVE = 'ndj_jugador';
+  const RETRASO_RESULTADO = 4500; // deja que la pantalla principal revele primero
+
+  let yo = leerGuardado();
+  let S = null;
+  let sync = null;
+  let firma = '';
+  let envio = null;             // { k, valor } respuesta enviada y aún sin confirmar
+  let palabra = { rid: 0, idx: 0, hechas: 0 };
+  let colaPalabras = Promise.resolve();
+  let reveladoEn = { k: '', en: 0 };
+  let puntosVistos = null;
+  let uniendo = false;
+  let ultimaReaccion = 0;
+
+  function leerGuardado() { try { return localStorage.getItem(CLAVE); } catch (e) { return null; } }
+  function guardar(id) { try { if (id) localStorage.setItem(CLAVE, id); else localStorage.removeItem(CLAVE); } catch (e) { /* modo privado */ } }
+
+  const clave = () => `${S.rid}:${S.phase}`;
+  const jugador = (id) => S.players.find((p) => p.id === id) || { nombre: '¿?', avatar: '❔', puntos: 0 };
+  const color = (id) => `var(--j${Math.max(0, S.players.findIndex((p) => p.id === id)) % 10})`;
+  const mensaje = (icono, titulo, texto = '') => `<div class="mensaje"><span>${icono}</span><h2>${titulo}</h2>${texto ? `<p>${texto}</p>` : ''}</div>`;
+
+  // ── Elegir perfil ──
+  async function elegirPerfil() {
+    if (sync) sync.detener();
+    S = null; firma = ''; yo = null;
+    $('#reacciones').hidden = true;
+    $('#player-barra').innerHTML = '';
+    $('#player-main').innerHTML = mensaje('⏳', 'Buscando jugadores');
+    try {
+      const d = await api.get({ action: 'players' });
+      if (!d.ok) throw new Error(d.error);
+      $('#player-main').innerHTML = `<h2 class="titulo-movil">¿Quién eres?</h2><div class="perfiles">${d.players.map((p, i) => `
+        <button class="perfil" data-perfil="${esc(p.id)}" style="--c:var(--j${i % 10})"><span>${esc(p.avatar)}</span><strong>${esc(p.nombre)}</strong>${p.ocupado ? '<small>Ya está en uso</small>' : ''}</button>`).join('')}</div>
+        <button class="btn-texto" data-ir="">Volver</button>`;
+    } catch (e) {
+      const detalle = e instanceof TypeError || e.name !== 'Error' ? 'Revisa tu conexión a internet.' : esc(e.message);
+      $('#player-main').innerHTML = `${mensaje('📡', 'No cargó la lista', detalle)}<button class="btn btn-principal" data-accion="reintentar">Reintentar</button>`;
+    }
+  }
+
+  function entrar(id) {
+    yo = id;
+    guardar(id);
+    puntosVistos = null;
+    $('#player-main').innerHTML = mensaje('⏳', 'Entrando');
+    unirse();
+    sync.iniciar();
+  }
+
+  async function unirse() {
+    if (uniendo) return;
+    uniendo = true;
+    try { sync.aplicar(await api.post({ role: 'player', action: 'join', playerId: yo })); }
+    catch (e) { toast(e.message); }
+    finally { uniendo = false; }
+  }
+
+  // ── Envíos ──
+  async function responder(valor) {
+    const k = clave();
+    if (envio && envio.k === k) return;
+    envio = { k, valor };
+    if (navigator.vibrate) navigator.vibrate(30);
+    pintar();
+    try {
+      sync.aplicar(await api.post({ role: 'player', action: 'answer', playerId: yo, rid: S.rid, phase: S.phase, value: valor }));
+    } catch (e) {
+      if (envio && envio.k === k) envio = null;
+      toast(e.message);
+      if (S) pintar();
+    }
+  }
+
+  function marcarPalabra(ok) {
+    const { rid, phase } = S;
+    const idx = palabra.idx;
+    if (!palabraActual()) return;
+    palabra.idx++;
+    if (ok) palabra.hechas++;
+    if (navigator.vibrate) navigator.vibrate(ok ? 40 : 15);
+    pintar();
+    // En fila: el servidor espera los índices en orden.
+    colaPalabras = colaPalabras
+      .then(() => api.post({ role: 'player', action: 'word', playerId: yo, rid, phase, idx, ok }))
+      .then((d) => sync.aplicar(d))
+      .catch((e) => { toast(e.message); palabra.rid = 0; });
+  }
+  function palabraActual() {
+    const r = S.r;
+    return r.palabras && r.palabras[palabra.idx - r.idx];
+  }
+
+  async function reaccionar(b) {
+    if (Date.now() - ultimaReaccion < 2000 || !yo) return;
+    ultimaReaccion = Date.now();
+    const nav = $('#reacciones');
+    nav.classList.add('enfriando');
+    b.classList.remove('toca'); void b.offsetWidth; b.classList.add('toca');
+    setTimeout(() => nav.classList.remove('enfriando'), 2000);
+    try { await api.post({ role: 'player', action: 'react', playerId: yo, emoji: b.dataset.emoji }, 1); }
+    catch (e) { /* una reacción perdida no merece un aviso */ }
+  }
+
+  // ── Pantallas ──
+  const botonesJugadores = (ids) => `<div class="votos">${ids.map((id) => `
+    <button class="perfil" data-valor="${esc(id)}" style="--c:${color(id)}"><span>${esc(jugador(id).avatar)}</span><strong>${esc(jugador(id).nombre)}</strong></button>`).join('')}</div>`;
+
+  function espera(texto) {
+    const n = S.r.faltan;
+    return mensaje('✅', texto, n > 0 ? (n === 1 ? 'Falta 1 persona.' : `Faltan ${n} personas.`) : 'Mira la pantalla principal.');
+  }
+
+  function resultado() {
+    const r = S.r;
+    if (Date.now() < reveladoEn.en) return mensaje('🥁', 'Mira la pantalla', 'Viene el resultado.');
+    let detalle = '';
+    if (S.game === 'trivia') detalle = `La respuesta era ${r.correcta}: ${esc(r.opciones[r.correcta])}.`;
+    if (S.game === 'impostor') detalle = r.esImpostor ? (r.atrapado ? 'Te atraparon.' : 'Te saliste con la tuya.') : (r.atrapado ? 'Atraparon al impostor.' : 'El impostor se escapó.');
+    return r.gane ? `<div class="mensaje gana"><strong>+${r.gane}</strong><h2>Puntos para ti</h2><p>${detalle}</p></div>`
+      : mensaje('🫠', 'Esta vez, nada', detalle);
+  }
+
+  function contenido() {
+    const r = S.r;
+    if (S.phase === 'LOBBY') return mensaje('🎉', 'Ya estás dentro', 'El anfitrión elige el juego en la pantalla principal.');
+    if (S.phase === 'PODIUM') {
+      const lugar = S.players.filter((p) => p.puntos > jugador(yo).puntos).length + 1;
+      return mensaje(['🥇', '🥈', '🥉'][lugar - 1] || '🎈', `Quedaste en ${lugar}.º lugar`, `${jugador(yo).puntos} puntos.`);
+    }
+    if (S.yo.paused && S.phase !== 'REVEAL') return mensaje('⏸️', 'Estás en pausa', 'Pide al anfitrión que toque tu nombre en el marcador.');
+    if (!r) return mensaje('👀', 'Ronda en curso', 'Entras en la siguiente.');
+    if (S.phase === 'REVEAL') return resultado();
+
+    const enviado = envio && envio.k === clave() ? envio.valor : null;
+    const voto = r.miVoto !== null && r.miVoto !== undefined ? r.miVoto : enviado;
+
+    if (S.game === 'mas') {
+      if (voto !== null) return espera(`Votaste por ${esc(jugador(voto).nombre)}`);
+      return `<p class="pregunta-movil">¿Quién es más probable que ${esc(r.pregunta)}?</p>${botonesJugadores(r.jugadores)}`;
+    }
+    if (S.game === 'impostor') {
+      if (S.phase === 'ROLES') return `<p class="pregunta-movil">Categoría: <b>${esc(r.categoria)}</b></p>
+        <button class="rol" id="rol"><span class="rol-tapa"><b>🫣</b>Mantén presionado para ver tu rol</span>
+        <span class="rol-secreto ${r.esImpostor ? 'es-impostor' : ''}">${r.esImpostor ? '<strong>ERES EL IMPOSTOR</strong><small>Disimula. Nadie más lo sabe.</small>' : `<small>La palabra es</small><strong>${esc(r.palabra)}</strong>`}</span></button>
+        <p class="nota">Suelta para ocultarlo. Que nadie se asome.</p>`;
+      if (voto !== null) return espera(`Acusaste a ${esc(jugador(voto).nombre)}`);
+      return `<p class="pregunta-movil">¿Quién es el impostor?</p>${botonesJugadores(r.jugadores.filter((id) => id !== yo))}`;
+    }
+    if (S.game === 'locas') {
+      if (S.phase === 'PICKING') {
+        const c = r.miCarta !== null ? r.miCarta : enviado;
+        if (c !== null) return `<p class="pregunta-movil">${completar(r.pregunta, r.cartas[c])}</p>${espera('Carta enviada')}`;
+        return `<p class="pregunta-movil">${completar(r.pregunta)}</p><div class="mano">${r.cartas.map((t, i) => `<button class="carta" data-valor="${i}" data-num>${esc(t)}</button>`).join('')}</div>`;
+      }
+      if (voto !== null) return espera('Voto enviado');
+      if (!r.respuestas.some((x) => !x.mia)) return mensaje('🃏', 'Solo está tu carta', 'Esta vez no puedes votar.');
+      return `<p class="pregunta-movil">${completar(r.pregunta)}</p><div class="mano">${r.respuestas.map((x, i) => `
+        <button class="carta" data-valor="${i}" data-num ${x.mia ? 'disabled' : ''}>${esc(x.texto)}${x.mia ? '<small>Esta es la tuya</small>' : ''}</button>`).join('')}</div>`;
+    }
+    if (S.game === 'mimica') {
+      if (!r.soyActor) return mensaje(esc(jugador(r.actor).avatar), S.phase === 'READY' ? `Se prepara ${esc(jugador(r.actor).nombre)}` : `Adivina lo que hace ${esc(jugador(r.actor).nombre)}`, S.phase === 'READY' ? '' : 'Grita la respuesta. Abajo tienes las reacciones.');
+      if (S.phase === 'READY') return `${mensaje('🙌', 'Te toca actuar', 'Sin hablar y sin hacer sonidos. Solo tú verás las palabras.')}<button class="btn btn-principal btn-enorme" data-accion="listo">¡Estoy listo!</button>`;
+      const w = palabraActual();
+      return `<div class="actor"><div class="actor-info"><span data-reloj></span><span>${palabra.hechas} ${palabra.hechas === 1 ? 'acierto' : 'aciertos'}</span></div>
+        <div class="actor-palabra">${w ? `<small>${esc(w.categoria)}</small><strong>${esc(w.palabra)}</strong>` : '<small>Cargando la siguiente</small>'}</div>
+        <button class="btn btn-si" data-palabra="si" ${w ? '' : 'disabled'}>✅ Acertaron</button>
+        <button class="btn btn-borde" data-palabra="no" ${w ? '' : 'disabled'}>⏭️ Pasar</button></div>`;
+    }
+    if (S.game === 'trivia') {
+      if (voto !== null) return espera(`Marcaste ${voto}: ${esc(r.opciones[voto])}`);
+      return `<p class="pregunta-movil">${esc(r.pregunta)} <span class="reloj-movil" data-reloj></span></p>
+        <div class="botones-trivia">${['A', 'B', 'C', 'D'].map((l) => `<button class="opcion op-${l}" data-valor="${l}"><strong>${l}</strong><span>${esc(r.opciones[l])}</span></button>`).join('')}</div>`;
+    }
+    return '';
+  }
+
+  function pintarBarra() {
+    const p = jugador(yo);
+    const oculto = S.phase === 'REVEAL' && Date.now() < reveladoEn.en;
+    if (!oculto || puntosVistos === null) puntosVistos = oculto ? p.puntos - ((S.r && S.r.gane) || 0) : p.puntos;
+    const html = `<span class="ficha" style="--c:${color(yo)}"><b>${esc(p.avatar)}</b>${esc(p.nombre)}</span><strong>${puntosVistos}</strong>
+      <button class="btn-texto" data-accion="cambiar">Cambiar</button><span class="conexion" data-estado="ok" role="status" aria-label="Conectado"></span>`;
+    const b = $('#player-barra');
+    if (b.dataset.html !== html || !b.innerHTML) { b.innerHTML = html; b.dataset.html = html; }
+  }
+
+  function pintar() {
+    if (!S) return;
+    pintarBarra();
+    const html = contenido();
+    // Solo se redibuja si cambió algo: así no se corta un toque ni se destapa el rol.
+    if (html !== firma) {
+      firma = html;
+      const m = $('#player-main');
+      m.className = `player-main ${S.game ? `g-${S.game}` : ''}`;
+      m.innerHTML = html;
+      prepararRol();
+      relojes();
+    }
+  }
+
+  function prepararRol() {
+    const b = $('#rol');
+    if (!b) return;
+    let desde = 0;
+    let visto = false;
+    let cierre;
+    const ver = (e) => {
+      if (e.cancelable && e.type !== 'keydown') e.preventDefault();
+      clearTimeout(cierre);
+      desde = Date.now();
+      b.classList.add('abierto');
+      if (!visto) { visto = true; registrarVisto(); }
+    };
+    // Un toque corto también sirve: deja verlo un instante.
+    const ocultar = () => {
+      clearTimeout(cierre);
+      cierre = setTimeout(() => b.classList.remove('abierto'), Math.max(0, 1300 - (Date.now() - desde)));
+    };
+    b.addEventListener('pointerdown', ver);
+    ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach((n) => b.addEventListener(n, () => { if (b.classList.contains('abierto')) ocultar(); }));
+    b.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) ver(e); });
+    b.addEventListener('keyup', ocultar);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  function registrarVisto() {
+    api.post({ role: 'player', action: 'answer', playerId: yo, rid: S.rid, phase: S.phase, value: 1 })
+      .then((d) => sync.aplicar(d)).catch(() => {});
+  }
+
+  function relojes() {
+    if (!S || !S.r || !S.r.endsAt) return;
+    const seg = Math.ceil(Math.min(S.r.total, Math.max(0, S.r.endsAt - ahora())) / 1000);
+    $$('[data-reloj]').forEach((el) => {
+      el.textContent = `${seg} s`;
+      el.classList.toggle('urgente', seg <= 10);
+    });
+  }
+
+  function alCambiar(nuevo) {
+    S = nuevo;
+    if (!S.yo.existe) { guardar(null); toast('Tu perfil ya no está en la lista. Elige otro.'); elegirPerfil(); return; }
+    if (!S.yo.joined) unirse();
+    const k = clave();
+    if (S.phase === 'REVEAL' && reveladoEn.k !== k) {
+      reveladoEn = { k, en: Date.now() + RETRASO_RESULTADO };
+      setTimeout(pintar, RETRASO_RESULTADO + 30);
+    }
+    if (S.r && S.phase === 'ACTING' && S.r.soyActor) {
+      if (palabra.rid !== S.rid) palabra = { rid: S.rid, idx: S.r.idx, hechas: S.r.aciertos };
+      palabra.idx = Math.max(palabra.idx, S.r.idx);
+    }
+    $('#reacciones').hidden = false;
+    pintar();
+  }
+
+  function alTocar(e) {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    if (b.dataset.emoji) { reaccionar(b); return; }
+    if (b.dataset.perfil) { entrar(b.dataset.perfil); return; }
+    if (b.dataset.accion === 'cambiar') { guardar(null); elegirPerfil(); return; }
+    if (b.dataset.accion === 'reintentar') { elegirPerfil(); return; }
+    if (!S) return;
+    if (b.dataset.valor !== undefined) responder('num' in b.dataset ? Number(b.dataset.valor) : b.dataset.valor);
+    else if (b.dataset.palabra) marcarPalabra(b.dataset.palabra === 'si');
+    else if (b.dataset.accion === 'listo') {
+      b.disabled = true;
+      api.post({ role: 'player', action: 'ready', playerId: yo, rid: S.rid, phase: S.phase })
+        .then((d) => sync.aplicar(d)).catch((err) => { b.disabled = false; toast(err.message); });
+    }
+  }
+
+  function iniciar() {
+    $('#player').addEventListener('click', alTocar);
+    document.addEventListener('pointerdown', () => window.NDJ.mantenerDespierto(), { once: true });
+    sync = api.crearSync({
+      params: () => ({ action: 'state', role: 'player', playerId: yo }),
+      alCambiar,
+      alConectar: (ok, m) => window.NDJ.pintarConexion($('#player'), ok, m)
+    });
+    setInterval(relojes, 250);
+    if (yo) entrar(yo); else elegirPerfil();
+  }
+
+  window.NDJ.player = { iniciar };
+})();

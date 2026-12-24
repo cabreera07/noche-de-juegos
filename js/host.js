@@ -1,0 +1,551 @@
+// Pantalla Principal: lobby, escenario de cada juego, narrador, marcador y podio.
+(function () {
+  'use strict';
+
+  const { JUEGOS, $, $$, esc, esperar, completar, toast, ahora, api, audio } = window.NDJ;
+  const MEDALLAS = ['🥇', '🥈', '🥉'];
+  const COMENTARIOS = ['comentario_1.mp3', 'comentario_2.mp3', 'comentario_3.mp3'];
+
+  let S = null;              // último estado recibido
+  let sync = null;
+  let frases = {};
+  let firma = '';            // qué hay dibujado en el escenario
+  let faseVista = '';        // rid:phase ya procesada (sonidos y voces)
+  let suspenso = false;      // mientras dura el redoble no se adelantan los puntos
+  let puntosVistos = null;
+  let ultimoJuego = null;
+  let mostrado = false;      // el show ya empezó (audio desbloqueado)
+  let ocupado = false;
+  let ultimoSegundo = null;
+  let faltaUno = { clave: '', desde: 0, dicho: false };
+  let comentario = { clave: '', en: 0 };
+  let confirmar = { accion: '', hasta: 0 };
+  const reaccionesVistas = new Set();
+  let primeraLectura = true;
+
+  // ── Utilidades ──
+  const jugador = (id) => S.players.find((p) => p.id === id) || { id, nombre: '¿?', avatar: '❔', audio: '', puntos: 0 };
+  const color = (id) => `var(--j${Math.max(0, S.players.findIndex((p) => p.id === id)) % 10})`;
+  const nombres = (ids) => {
+    const n = ids.map((id) => jugador(id).nombre);
+    return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}`;
+  };
+  const orden = () => S.players.filter((p) => p.joined || p.puntos).sort((a, b) => b.puntos - a.puntos);
+  const ficha = (id, extra = '') => `<span class="ficha" style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b>${esc(jugador(id).nombre)}${extra}</span>`;
+  const clave = (s) => `${s.rid}:${s.phase}`;
+
+  function narrar(evento, vars = {}) {
+    // Se descartan las frases a las que les falte algún dato.
+    const opciones = (frases[evento] || []).filter((t) => (t.match(/\{(\w+)\}/g) || []).every((v) => vars[v.slice(1, -1)] !== undefined));
+    if (!opciones.length) return;
+    const t = opciones[Math.floor(Math.random() * opciones.length)];
+    const el = $('#narrador');
+    el.textContent = t.replace(/\{(\w+)\}/g, (_, v) => vars[v]);
+    el.classList.remove('entra');
+    void el.offsetWidth;
+    el.classList.add('entra');
+  }
+
+  async function enviar(action, extra = {}) {
+    if (ocupado || !S) return;
+    ocupado = true;
+    $('#host').classList.add('ocupado');
+    try {
+      sync.aplicar(await api.post(Object.assign({ role: 'host', action, rid: S.rid, phase: S.phase }, extra)));
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      ocupado = false;
+      $('#host').classList.remove('ocupado');
+    }
+  }
+
+  // ── Marcador ──
+  function pintarMarcador() {
+    if (!suspenso || !puntosVistos) {
+      const nuevos = {};
+      S.players.forEach((p) => { nuevos[p.id] = p.puntos; });
+      const subieron = puntosVistos ? S.players.filter((p) => p.puntos > (puntosVistos[p.id] || 0)).map((p) => p.id) : [];
+      puntosVistos = nuevos;
+      if (subieron.length) setTimeout(() => subieron.forEach((id) => {
+        const el = $(`.atril[data-id="${CSS.escape(id)}"]`);
+        if (el) el.classList.add('sube');
+      }), 30);
+    }
+    const r = S.r;
+    const max = Math.max(0, ...Object.values(puntosVistos));
+    const visibles = S.players.filter((p) => p.joined);
+    const html = visibles.map((p) => {
+      let estado = '';
+      let texto = '';
+      if (p.paused) { estado = 'pausa'; texto = '⏸️'; }
+      else if (r && r.respondieron.includes(p.id)) { estado = 'listo'; texto = '✅'; }
+      else if (r && r.esperados.includes(p.id)) { estado = 'espera'; texto = '⏳'; }
+      const pts = puntosVistos[p.id] || 0;
+      return `<button class="atril ${estado} ${p.online ? '' : 'fuera'}" data-id="${esc(p.id)}" style="--c:${color(p.id)}"
+        title="${p.paused ? 'Volver a incluir' : 'Poner en pausa'} a ${esc(p.nombre)}" aria-label="${esc(p.nombre)}, ${pts} puntos">
+        <span class="atril-cara">${esc(p.avatar)}<i>${texto}</i></span>
+        <span class="atril-datos"><span class="atril-nombre">${esc(p.nombre)}${max > 0 && pts === max ? ' 👑' : ''}</span><strong>${pts}</strong></span></button>`;
+    }).join('');
+    const m = $('#marcador');
+    if (m.dataset.html !== html) { m.innerHTML = html; m.dataset.html = html; }
+    m.classList.toggle('apretado', visibles.length > 5);
+  }
+
+  // ── Controles del anfitrión ──
+  function pintarControles() {
+    const faltan = S.r ? S.r.esperados.filter((id) => !S.r.respondieron.includes(id)).length : 0;
+    const cuantos = `(${faltan === 1 ? 'falta' : 'faltan'} ${faltan})`;
+    const etiqueta = {
+      ROLES: 'Pasar a votación', READY: 'Empezar sin esperar', ACTING: 'Terminar turno',
+      PICKING: faltan ? `Votar ya ${cuantos}` : 'Pasar a votación',
+      VOTING: faltan ? `Revelar ya ${cuantos}` : 'Revelar',
+      ANSWERING: faltan ? `Revelar ya ${cuantos}` : 'Revelar'
+    }[S.phase];
+    const b = (accion, texto, clase = 'btn-borde') => {
+      const pide = confirmar.accion === accion && Date.now() < confirmar.hasta;
+      return `<button class="btn btn-chico ${pide ? 'btn-peligro' : clase}" data-accion="${accion}">${pide ? '¿Seguro? Toca otra vez' : texto}</button>`;
+    };
+    let html = '';
+    if (S.phase === 'REVEAL') html += b('next', 'Siguiente ronda', 'btn-principal');
+    else if (etiqueta) html += b('advance', etiqueta, 'btn-principal');
+    if (S.phase !== 'LOBBY') html += b('menu', S.phase === 'PODIUM' ? 'Volver a los juegos' : 'Cambiar de juego');
+    if (S.phase === 'LOBBY') html += b('recargar', 'Actualizar jugadores');
+    if (S.phase !== 'PODIUM') html += b('podium', 'Ir al podio');
+    html += b('reset', 'Reiniciar partida', 'btn-texto');
+    const c = $('#controles');
+    if (c.dataset.html !== html) { c.innerHTML = html; c.dataset.html = html; }
+  }
+
+  // ── Escenas ──
+  const cabecera = (r) => `<div class="tema"><span>${JUEGOS[S.game].icono} ${esc(JUEGOS[S.game].corto)}</span>${r && r.categoria ? `<span class="categoria">${esc(r.categoria)}</span>` : ''}</div>`;
+  const reloj = () => '<div class="reloj" hidden><strong></strong><div class="focos" aria-hidden="true"></div></div>';
+
+  function barras(conteo, destacados) {
+    const max = Math.max(1, ...Object.values(conteo));
+    const ids = Object.keys(conteo).sort((a, b) => conteo[b] - conteo[a]);
+    return `<div class="barras">${ids.map((id, i) => `
+      <div class="fila-barra ${destacados.includes(id) ? 'top' : ''}" style="--c:${color(id)};--w:${(conteo[id] / max) * 100}%;--i:${i}">
+        <span class="fila-nombre">${esc(jugador(id).avatar)} ${esc(jugador(id).nombre)}</span>
+        <span class="fila-pista"><i></i></span><strong>${conteo[id]}</strong>
+      </div>`).join('')}</div>`;
+  }
+  function premios(puntos) {
+    const ids = Object.keys(puntos).sort((a, b) => puntos[b] - puntos[a]);
+    return ids.length ? `<div class="premios">${ids.map((id) => ficha(id, ` <em>+${puntos[id]}</em>`)).join('')}</div>` : '';
+  }
+
+  const ESCENAS = {
+    mas(r) {
+      const frase = `¿Quién es más probable que ${esc(r.pregunta)}?`;
+      if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase">${frase}</h2><p class="pista">Voten en su celular. Nadie verá su voto.</p>`;
+      return `${cabecera(r)}<h2 class="frase frase-chica">${frase}</h2>${barras(r.res.conteo, r.res.top)}
+        ${r.res.top.length ? premios(r.res.puntos) : '<p class="pista">Nadie votó esta vez.</p>'}`;
+    },
+    impostor(r) {
+      if (S.phase === 'ROLES') return `${cabecera()}<p class="pista">La categoría es</p><h2 class="frase gigante">${esc(r.categoria)}</h2>${reloj()}
+        <p class="pista">Miren su celular, digan pistas por turnos y no regalen la palabra.</p>`;
+      if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase gigante">¿Quién es el impostor?</h2><p class="pista">Acusen desde su celular.</p>`;
+      const x = r.res;
+      const titulo = x.anulada ? 'Nadie votó' : x.expulsado ? `Acusaron a ${esc(jugador(x.expulsado).nombre)}` : 'Hubo empate';
+      const veredicto = x.anulada ? 'Ronda sin puntos' : x.atrapado ? '¡Era el impostor!' : x.expulsado ? 'Y era inocente' : 'El impostor se escapa';
+      return `${cabecera(r)}<div class="dos"><div class="veredicto ${x.atrapado ? 'bien' : 'mal'}">
+          <div class="cara-grande" style="--c:${color(x.impostor)}">${esc(jugador(x.impostor).avatar)}</div>
+          <p>${titulo}</p><h2>${veredicto}</h2>
+          <p>El impostor: <b>${esc(jugador(x.impostor).nombre)}</b><br>La palabra: <b>${esc(x.palabra)}</b></p>
+        </div>${barras(x.conteo, x.top)}</div>${premios(x.puntos)}`;
+    },
+    locas(r) {
+      if (S.phase === 'PICKING') return `${cabecera(r)}<h2 class="frase">${completar(r.pregunta)}</h2><p class="pista">Elijan una carta en su celular.</p>`;
+      if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase frase-chica">${completar(r.pregunta)}</h2>
+        <div class="cartas">${r.respuestas.map((t, i) => `<div class="carta" style="--i:${i}">${esc(t)}</div>`).join('')}</div>`;
+      const max = Math.max(1, ...r.res.respuestas.map((x) => x.votos));
+      return `${cabecera(r)}<h2 class="frase frase-chica">${completar(r.pregunta)}</h2>
+        <div class="cartas">${r.res.respuestas.map((x, i) => `<div class="carta autor ${x.votos === max ? 'top' : ''}" style="--i:${i};--c:${color(x.id)}">
+          ${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos} ${x.votos === 1 ? 'voto' : 'votos'}</strong></footer></div>`).join('')
+          || '<p class="pista">Nadie eligió carta a tiempo.</p>'}</div>`;
+    },
+    mimica(r) {
+      const a = jugador(r.actor);
+      const cara = `<div class="cara-grande" style="--c:${color(r.actor)}">${esc(a.avatar)}</div>`;
+      if (S.phase === 'READY') return `${cabecera()}${cara}<h2 class="frase">Actúa ${esc(a.nombre)}</h2>
+        <p class="pista">El turno empieza cuando toque «¡Estoy listo!» en su celular.</p>
+        <div class="elegir"><span>Cambiar actor</span>${r.jugadores.filter((id) => id !== r.actor).map((id) => `<button class="ficha" data-actor="${esc(id)}" style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b>${esc(jugador(id).nombre)}</button>`).join('')}</div>`;
+      if (S.phase === 'ACTING') return `${cabecera()}<h2 class="frase frase-chica">${esc(a.avatar)} ${esc(a.nombre)} está actuando</h2>
+        <div class="conteo"><strong data-vivo="aciertos">${r.aciertos}</strong><span>aciertos</span></div>${reloj()}`;
+      const n = r.res.palabras.length;
+      return `${cabecera()}${cara}<h2 class="frase">${esc(a.nombre)}: ${n} ${n === 1 ? 'palabra' : 'palabras'}</h2>
+        ${n ? `<div class="premios">${r.res.palabras.map((w) => `<span class="ficha">${esc(w)}</span>`).join('')}</div>` : '<p class="pista">Ni una. Valió la intención.</p>'}${premios(r.res.puntos)}`;
+    },
+    trivia(r) {
+      const fin = S.phase === 'REVEAL';
+      const quienes = (l) => (fin ? Object.keys(r.res.votos).filter((id) => r.res.votos[id] === l).map((id) => `<b title="${esc(jugador(id).nombre)}">${esc(jugador(id).avatar)}</b>`).join('') : '');
+      return `${cabecera(r)}<h2 class="frase ${fin ? 'frase-chica' : ''}">${esc(r.pregunta)}</h2>
+        <div class="opciones">${['A', 'B', 'C', 'D'].map((l) => `<div class="opcion op-${l} ${fin ? (l === r.res.correcta ? 'correcta' : 'apagada') : ''}">
+          <strong>${l}</strong><span>${esc(r.opciones[l])}</span><i>${quienes(l)}</i></div>`).join('')}</div>
+        ${fin ? (r.res.rapido ? `<p class="pista">⚡ ${esc(jugador(r.res.rapido).nombre)} contestó primero y suma 50 extra.</p>${premios(r.res.puntos)}` : '<p class="pista">Nadie acertó.</p>') : reloj()}`;
+    }
+  };
+
+  function enlaceJugador() { return `${location.origin}${location.pathname}#jugador`; }
+  function qr() {
+    try {
+      const q = window.qrcode(0, 'M');
+      q.addData(enlaceJugador());
+      q.make();
+      return q.createSvgTag({ scalable: true, margin: 2 });
+    } catch (e) {
+      return '<p>No cargó el código QR. Escriban la dirección de abajo.</p>';
+    }
+  }
+
+  function escenaLobby() {
+    const dentro = S.players.filter((p) => p.joined);
+    const faltan = Math.max(0, 3 - dentro.filter((p) => !p.paused).length);
+    return `<div class="lobby">
+      <div class="lobby-qr"><div class="qr">${qr()}</div>
+        <h2>Escaneen para entrar</h2><p class="enlace">${esc(enlaceJugador().replace(/^https?:\/\//, '').replace('#jugador', ''))}</p></div>
+      <div class="lobby-juegos"><h2>${faltan ? `${faltan === 1 ? 'Falta 1 jugador' : `Faltan ${faltan} jugadores`} para empezar` : 'Elijan un juego'}</h2>
+        ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${faltan ? 'disabled' : ''}>
+          <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].nombre)}</strong><small>${esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
+      </div></div>`;
+  }
+
+  function escenaPodio() {
+    const o = orden();
+    if (!o.length || !o[0].puntos) return '<h2 class="frase">Todavía no hay puntos</h2><p class="pista">Jueguen al menos una ronda y vuelvan por su corona.</p>';
+    // Con empate se comparte el lugar.
+    const lugar = (p) => o.filter((x) => x.puntos > p.puntos).length;
+    const tres = o.slice(0, 3);
+    return `<div class="podio-escena"><div class="podio">${[1, 0, 2].filter((i) => tres[i]).map((i) => {
+      const p = tres[i];
+      return `<div class="escalon e${lugar(p)}" style="--c:${color(p.id)}"><span class="cara-grande">${esc(p.avatar)}</span>
+        <b>${esc(p.nombre)}</b><div class="bloque"><i>${MEDALLAS[lugar(p)]}</i><strong>${p.puntos}</strong></div></div>`;
+    }).join('')}</div>
+      <div class="podio-lado">
+        <ol class="tabla">${o.map((p) => `<li style="--c:${color(p.id)}"><span>${lugar(p) + 1}.º</span><b>${esc(p.avatar)} ${esc(p.nombre)}</b><strong>${p.puntos}</strong></li>`).join('')}</ol>
+        <div class="titulos">${(S.podio ? S.podio.titulos : []).map((t) => `<div class="titulo"><strong>${esc(t.titulo)}</strong><span>${esc(nombres(t.ids))}</span><small>${esc(t.detalle)}</small></div>`).join('')}</div>
+      </div></div>`;
+  }
+
+  function pintarEscenario() {
+    const base = S.r ? Object.assign({}, S.r, { respondieron: 0, esperados: 0, aciertos: 0 }) : null;
+    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio,
+      S.phase === 'LOBBY' || S.phase === 'PODIUM' ? S.players.map((p) => [p.id, p.nombre, p.avatar, p.joined, p.paused, p.puntos]) : 0]);
+    if (nueva !== firma) {
+      firma = nueva;
+      const e = $('#escenario');
+      e.className = `escenario ${S.game ? `g-${S.game}` : ''} f-${S.phase}`;
+      e.innerHTML = S.phase === 'LOBBY' ? escenaLobby() : S.phase === 'PODIUM' ? escenaPodio() : ESCENAS[S.game](S.r);
+      e.scrollTop = 0;
+      tictac();
+    }
+    if (S.r && S.phase === 'ACTING') {
+      const v = $('[data-vivo="aciertos"]');
+      if (v && v.textContent !== String(S.r.aciertos)) {
+        if (S.r.aciertos > Number(v.textContent)) audio.sfx('acierto');
+        v.textContent = S.r.aciertos;
+        v.classList.remove('late'); void v.offsetWidth; v.classList.add('late');
+      }
+    }
+  }
+
+  // ── Cronómetro: una tira de focos que se van apagando ──
+  function tictac() {
+    const caja = $('.reloj');
+    if (!S || !S.r || !S.r.endsAt || !caja) return;
+    const resta = Math.min(S.r.total, Math.max(0, S.r.endsAt - ahora()));
+    const seg = Math.ceil(resta / 1000);
+    const focos = $('.focos', caja);
+    const N = 25;
+    if (!focos.children.length) focos.innerHTML = '<i></i>'.repeat(N);
+    caja.hidden = false;
+    $('strong', caja).textContent = S.r.total > 60000 ? `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}` : seg;
+    const vivos = Math.ceil((resta / S.r.total) * N);
+    Array.from(focos.children).forEach((f, i) => f.classList.toggle('off', i >= vivos));
+    caja.classList.toggle('urgente', seg <= 10);
+
+    const marca = `${S.rid}:${seg}`;
+    if (marca === ultimoSegundo) return;
+    ultimoSegundo = marca;
+    if (seg <= 10 && seg > 0) audio.sfx('tic', seg % 2 === 0);
+    if (seg === 10 && mostrado) audio.playVoiceSequence(['diez_segundos.mp3']);
+    if (seg === 0) setTimeout(() => sync.ya(), 900); // el servidor cierra la fase al vencer
+  }
+
+  // ── Presentación: qué suena y qué se dice en cada cambio de fase ──
+  function vars(r) {
+    const o = orden();
+    const v = {};
+    if (r && r.res) {
+      const g = r.res.ganadores;
+      if (g.length) { v.ganador = nombres(g); v.puntos = r.res.puntos[g[0]]; }
+      const u = o[o.length - 1];
+      if (u && o.length > 1 && !g.includes(u.id) && u.puntos < o[0].puntos) v.ultimo = u.nombre;
+      if (r.res.impostor) v.impostor = jugador(r.res.impostor).nombre;
+    }
+    if (r && r.actor) v.actor = jugador(r.actor).nombre;
+    return v;
+  }
+
+  function anunciarFase() {
+    const r = S.r;
+    audio.musica(S.game === 'impostor' ? 'tension.mp3' : 'lobby_chill.mp3');
+    if (S.phase === 'LOBBY') { ultimoJuego = null; narrar('lobby'); return; }
+    if (S.phase === 'PODIUM') { ultimoJuego = null; anunciarPodio(); return; }
+
+    const inicial = !['VOTING', 'ACTING'].includes(S.phase) || S.game === 'mas';
+    if (inicial) {
+      audio.callarVoces();
+      if (ultimoJuego !== S.game) audio.playVoiceSequence([JUEGOS[S.game].intro]);
+      ultimoJuego = S.game;
+    }
+    if (S.game === 'impostor') narrar(S.phase === 'ROLES' ? 'impostor_inicio' : 'impostor_voto');
+    else if (S.game === 'locas' && S.phase === 'VOTING') narrar('locas_voto');
+    else if (S.game === 'mimica') narrar('mimica_inicio', vars(r));
+    else narrar('esperando_varios');
+  }
+
+  async function anunciarResultado(k) {
+    const x = S.r.res;
+    const vigente = () => S && clave(S) === k;
+    const e = $('#escenario');
+    e.className = `escenario g-${S.game} f-SUSPENSO`;
+    e.innerHTML = '<div class="suspenso" aria-label="Revelando"><i></i><i></i><i></i></div>';
+    firma = '';
+    $('#narrador').textContent = '';
+    if (x.motivo === 'todos') await Promise.race([audio.playVoiceSequence(['todos_votaron.mp3']), esperar(6000)]);
+    else if (x.motivo === 'tiempo' && S.game === 'trivia') await Promise.race([audio.playVoiceSequence(['tiempo_fuera.mp3']), esperar(6000)]);
+    if (!vigente()) return;
+    audio.sfx('redoble', 1.2);
+    await esperar(1250);
+    if (!vigente()) return;
+
+    suspenso = false;
+    pintar();
+    const hayPuntos = x.ganadores.length > 0;
+    audio.sfx(hayPuntos && !(S.game === 'impostor' && !x.atrapado) ? 'fanfarria' : 'buzzer');
+
+    const v = vars(S.r);
+    const victoria = x.ganadores.length > 1 ? 'victoria_varios' : 'victoria_ronda';
+    const premio = ['el_ganador_es.mp3', ...x.ganadores.slice(0, 3).map((id) => jugador(id).audio)];
+    let voces = [];
+    if (S.game === 'impostor') {
+      voces = x.anulada ? [] : [...(x.expulsado ? [] : ['empate.mp3']), x.atrapado ? 'impostor_atrapado.mp3' : 'impostor_gana.mp3'];
+      narrar(x.anulada ? 'sin_votos' : x.atrapado ? 'impostor_atrapado' : 'impostor_gana', v);
+    } else if (S.game === 'mas') {
+      voces = x.top.length > 1 ? ['empate.mp3'] : hayPuntos ? premio : [];
+      narrar(!x.top.length ? 'sin_votos' : x.top.length > 1 ? 'empate' : victoria, v);
+    } else if (S.game === 'locas') {
+      voces = x.ganadores.length > 1 ? ['empate.mp3'] : hayPuntos ? premio : [];
+      narrar(!hayPuntos ? 'sin_votos' : x.ganadores.length > 1 ? 'empate' : victoria, v);
+    } else if (S.game === 'mimica') {
+      const n = x.palabras.length;
+      voces = [n >= 5 ? 'ronda_perfecta.mp3' : n ? '' : 'nadie_acerto.mp3'];
+      narrar('mimica_fin', Object.assign(v, { total: `${n} ${n === 1 ? 'palabra' : 'palabras'}` }));
+    } else {
+      const todos = x.acertaron.length === S.r.jugadores.length;
+      voces = !hayPuntos ? ['nadie_acerto.mp3'] : todos ? ['ronda_perfecta.mp3'] : premio;
+      narrar(hayPuntos ? victoria : 'trivia_fail', v);
+    }
+    if (x.cambioLider) {
+      voces.push('cambio_lider.mp3');
+      setTimeout(() => { if (vigente()) narrar('cambio_lider', { lider: jugador(x.lider).nombre }); }, 5000);
+    }
+    audio.playVoiceSequence(voces);
+  }
+
+  async function anunciarPodio() {
+    const o = orden();
+    audio.callarVoces();
+    if (!o.length || !o[0].puntos) return;
+    const primeros = o.filter((p) => p.puntos === o[0].puntos);
+    const k = clave(S);
+    narrar('podio', { ganador: nombres(primeros.map((p) => p.id)) });
+    audio.sfx('fanfarria');
+    confeti();
+    await audio.playVoiceSequence(['podio_final.mp3', ...primeros.map((p) => p.audio)]);
+    if (clave(S) !== k) return;
+    audio.sfx('aplausos');
+    await esperar(9000);
+    if (clave(S) === k) audio.playVoiceSequence(['despedida.mp3']);
+  }
+
+  function procesarFase() {
+    const k = clave(S);
+    if (k === faseVista || !mostrado) return;
+    faseVista = k;
+    if (S.phase !== 'PODIUM') pararConfeti();
+    if (S.phase === 'REVEAL') { suspenso = true; anunciarResultado(k); }
+    else { suspenso = false; anunciarFase(); }
+  }
+
+  /** Presión amable: avisa cuando falta una sola persona y comenta los silencios largos. */
+  function vigilarEspera() {
+    if (!S || !mostrado || !S.r || S.phase === 'REVEAL' || ['ROLES', 'ACTING', 'READY'].includes(S.phase)) return;
+    const k = clave(S);
+    const faltan = S.r.esperados.filter((id) => !S.r.respondieron.includes(id));
+    if (faltaUno.clave !== k) faltaUno = { clave: k, desde: 0, dicho: false };
+    if (comentario.clave !== k) comentario = { clave: k, en: Date.now() + 22000 };
+    if (faltan.length === 1 && S.r.esperados.length > 1) {
+      if (!faltaUno.desde) faltaUno.desde = Date.now();
+      if (!faltaUno.dicho && Date.now() - faltaUno.desde > 4000) {
+        faltaUno.dicho = true;
+        comentario.en = Date.now() + 25000;
+        narrar('esperando_uno', { pendiente: jugador(faltan[0]).nombre });
+        if (S.game !== 'trivia') audio.playVoiceSequence(['falta_uno.mp3']);
+      }
+    }
+    if (S.game !== 'trivia' && faltan.length && Date.now() > comentario.en) {
+      comentario.en = Date.now() + 45000;
+      audio.playVoiceSequence([COMENTARIOS[Math.floor(Math.random() * COMENTARIOS.length)]]);
+    }
+  }
+
+  // ── Reacciones flotantes ──
+  function lanzarReacciones() {
+    const SONIDO = { '😂': 'pop', '🥁': 'remate', '🦗': 'grillos', '👏': 'aplausos' };
+    S.reacciones.forEach((x) => {
+      if (reaccionesVistas.has(x.k)) return;
+      reaccionesVistas.add(x.k);
+      if (primeraLectura || !SONIDO[x.e]) return;
+      audio.sfx(SONIDO[x.e]);
+      for (let i = 0; i < 5; i++) {
+        const el = document.createElement('div');
+        el.className = 'flota';
+        el.style.cssText = `left:${8 + Math.random() * 80}%;--d:${i * 0.12}s;--g:${(Math.random() * 40 - 20).toFixed(0)}deg;--x:${(Math.random() * 120 - 60).toFixed(0)}px;--c:${color(x.p)}`;
+        el.innerHTML = `${esc(x.e)}${i === 0 ? `<small>${esc(jugador(x.p).nombre)}</small>` : ''}`;
+        $('#flotantes').append(el);
+        setTimeout(() => el.remove(), 4200);
+      }
+    });
+    primeraLectura = false;
+  }
+
+  // ── Confeti ──
+  let animacion = 0;
+  function pararConfeti() {
+    cancelAnimationFrame(animacion);
+    const c = $('#confeti');
+    c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  }
+  function confeti() {
+    pararConfeti();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const c = $('#confeti');
+    const g = c.getContext('2d');
+    c.width = innerWidth;
+    c.height = innerHeight;
+    const colores = ['#ffc247', '#35d6f5', '#7d86ff', '#2fdc97', '#ff6480', '#f4f6ff'];
+    const n = 170;
+    const papeles = Array.from({ length: n }, (_, i) => ({
+      x: Math.random() * c.width, y: -Math.random() * c.height, vy: 2 + Math.random() * 3.5,
+      a: Math.random() * 6, va: Math.random() * 0.16 - 0.08, w: 7 + Math.random() * 8, h: 10 + Math.random() * 10,
+      f: Math.random() * 6, col: colores[i % colores.length]
+    }));
+    const fin = performance.now() + 14000;
+    let previo = performance.now();
+    (function cuadro(t) {
+      const dt = Math.min(3, Math.max(0, (t - previo) / 16.7));
+      previo = t;
+      g.clearRect(0, 0, c.width, c.height);
+      let vivos = 0;
+      papeles.forEach((p) => {
+        p.y += p.vy * dt;
+        p.x += Math.sin(p.y / 45 + p.f) * 1.4 * dt;
+        p.a += p.va * dt;
+        if (p.y > c.height + 20 && t < fin) { p.y = -20; p.x = Math.random() * c.width; }
+        if (p.y < c.height + 20) vivos++;
+        g.save();
+        g.translate(p.x, p.y);
+        g.rotate(p.a);
+        g.scale(1, Math.cos(p.y / 28 + p.f));
+        g.fillStyle = p.col;
+        g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        g.restore();
+      });
+      if (vivos) animacion = requestAnimationFrame(cuadro);
+    })(previo);
+  }
+
+  // ── Ciclo principal ──
+  function pintar() {
+    pintarMarcador();
+    pintarControles();
+    if (!suspenso) pintarEscenario();
+  }
+
+  function alCambiar(nuevo) {
+    const antes = S;
+    S = nuevo;
+    if (antes && mostrado) {
+      const entro = S.players.some((p) => p.joined && !antes.players.some((q) => q.id === p.id && q.joined));
+      const respondio = S.r && antes.r && clave(S) === clave(antes) && S.r.respondieron.length > antes.r.respondieron.length;
+      if (entro || respondio) audio.sfx('pop');
+    }
+    if (S.avisoHoja && !(antes && antes.avisoHoja)) toast('Los puntos siguen en pantalla, pero no se pudieron guardar en la hoja. Revisa que existan Jugadores e Historial.');
+    procesarFase();
+    pintar();
+    lanzarReacciones();
+  }
+
+  async function iniciarShow() {
+    await audio.desbloquear();
+    mostrado = true;
+    $('#telon').hidden = true;
+    window.NDJ.mantenerDespierto();
+    audio.sfx('acierto');
+    audio.musica('lobby_chill.mp3');
+    if (!S) return;
+    // Al recargar en plena revelación se muestra el resultado sin repetir el suspenso.
+    if (S.phase === 'REVEAL') { faseVista = clave(S); ultimoJuego = S.game; return; }
+    if (S.phase === 'LOBBY') audio.playVoiceSequence(['bienvenida.mp3']);
+    procesarFase();
+  }
+
+  function alTocar(e) {
+    const el = e.target.closest('button');
+    if (!el || !S) return;
+    if (el.dataset.juego) enviar('start', { game: el.dataset.juego });
+    else if (el.dataset.actor) enviar('setActor', { actor: el.dataset.actor });
+    else if (el.classList.contains('atril')) enviar('toggle', { target: el.dataset.id });
+    else if (el.dataset.accion) {
+      const a = el.dataset.accion;
+      const delicada = a === 'reset' || (a === 'podium' && S.r && S.phase !== 'REVEAL') || (a === 'menu' && S.r && S.phase !== 'REVEAL');
+      if (delicada && !(confirmar.accion === a && Date.now() < confirmar.hasta)) {
+        confirmar = { accion: a, hasta: Date.now() + 3500 };
+        pintarControles();
+        setTimeout(pintarControles, 3600);
+        return;
+      }
+      confirmar = { accion: '', hasta: 0 };
+      enviar(a === 'recargar' ? 'menu' : a);
+    }
+  }
+
+  function iniciar() {
+    $('#host').addEventListener('click', alTocar);
+    $('#btn-show').addEventListener('click', iniciarShow);
+    const alternar = (sel, fn) => $(sel).addEventListener('click', (e) => e.currentTarget.setAttribute('aria-pressed', String(fn())));
+    alternar('#btn-musica', audio.alternarMusica);
+    alternar('#btn-voces', audio.alternarVoces);
+    const cargarFrases = () => api.get({ action: 'phrases' })
+      .then((d) => { if (!d.ok) throw new Error(d.error); frases = d.frases; if (S && S.phase === 'LOBBY') narrar('lobby'); })
+      .catch(() => setTimeout(cargarFrases, 5000));
+    cargarFrases();
+    let ultimoError = '';
+    sync = api.crearSync({
+      params: () => ({ action: 'state', role: 'host' }),
+      alCambiar,
+      alConectar(ok, mensaje) {
+        window.NDJ.pintarConexion($('#host'), ok, mensaje);
+        if (!ok && mensaje && mensaje !== ultimoError) toast(mensaje);
+        ultimoError = ok ? '' : mensaje;
+      }
+    });
+    sync.iniciar();
+    setInterval(() => { tictac(); vigilarEspera(); }, 200);
+  }
+
+  window.NDJ.host = { iniciar };
+})();
