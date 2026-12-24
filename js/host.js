@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, api, audio, director, cuentaMix } = window.NDJ;
+  const { JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, api, audio, director, cuentaMix, finLectura } = window.NDJ;
   const MEDALLAS = ['🥇', '🥈', '🥉'];
   // Cada juego tiene su música; con dos pistas se alternan.
   const PISTAS = { inicio: ['inicio'], mas: ['mas', 'mas_2'], impostor: ['impostor', 'impostor_2'], locas: ['locas'], mimica: ['mimica'], trivia: ['trivia'] };
@@ -21,6 +21,7 @@
   let mostrado = false;      // el show ya empezó (audio desbloqueado)
   let ocupado = false;
   let ultimoSegundo = null;
+  let pasoLeido = '';         // último remate que ya sonó
   let faltaUno = { clave: '', desde: 0, dicho: false };
   let comentario = { clave: '', en: 0 };
   let confirmar = { accion: '', hasta: 0 };
@@ -185,6 +186,25 @@
       ${r.pistas[id] ? `<q>${esc(r.pistas[id])}</q>` : ''}</li>`).join('')}</ol>`;
   }
 
+  /** Qué remate se está leyendo: primero la frase con el hueco y luego su final. Null si no toca leer. */
+  function lectura() {
+    const r = S && S.r;
+    if (!r || S.phase !== 'VOTING' || ahora() >= finLectura(r)) return null;
+    const t = Math.max(0, ahora() - r.lectura.desde);
+    const i = Math.min(r.respuestas.length - 1, Math.floor(t / r.lectura.cada));
+    return { i, remate: t - i * r.lectura.cada > 1100 };
+  }
+  function leer() {
+    if (!S || !mostrado || !S.r || !S.r.lectura || S.phase !== 'VOTING') return;
+    const l = lectura();
+    const paso = `${S.rid}:${l ? `${l.i}${l.remate}` : 'fin'}`;
+    if (paso === pasoLeido) return;
+    pasoLeido = paso;
+    if (!l) S.r.respuestas.slice(0, 6).forEach((_, i) => audio.sfx('carta', { en: i * 0.09 }));
+    else if (l.remate) audio.sfx(l.i === S.r.respuestas.length - 1 ? 'remate' : 'boing', { tono: 0.9 + l.i * 0.06 });
+    pintar();
+  }
+
   const ESCENAS = {
     mas(r) {
       const frase = `¿Quién es más probable que ${esc(r.pregunta)}?`;
@@ -207,9 +227,17 @@
     },
     locas(r) {
       if (S.phase === 'PICKING') return `${cabecera(r)}<h2 class="frase">${completar(r.pregunta)}</h2><p class="pista">Elijan una carta en su celular.</p>`;
+      const l = lectura();
+      if (l) return `${cabecera(r)}<h2 class="frase ${l.remate ? 'remata' : ''}">${completar(r.pregunta, l.remate ? r.respuestas[l.i] : '')}</h2>
+        <p class="puntos-lectura" aria-label="Final ${l.i + 1} de ${r.respuestas.length}">${r.respuestas.map((_, i) => `<i class="${i <= l.i ? 'on' : ''}"></i>`).join('')}</p>`;
       if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase frase-chica">${completar(r.pregunta)}</h2>
         <div class="cartas">${r.respuestas.map((t, i) => `<div class="carta" style="--i:${i}">${esc(t)}</div>`).join('')}</div>`;
       const max = Math.max(1, ...r.res.respuestas.map((x) => x.votos));
+      const [mejor, ...otras] = r.res.respuestas;
+      // Con un solo ganador, su frase completa se luce; con empate se muestran todas por igual.
+      if (mejor && mejor.votos && !(otras[0] && otras[0].votos === mejor.votos)) return `${cabecera(r)}<h2 class="frase remata">${completar(r.pregunta, mejor.texto)}</h2>
+        <p class="autor-frase">${ficha(mejor.id, ` <em>+${r.res.puntos[mejor.id]}</em>`)} <span>${mejor.votos} ${mejor.votos === 1 ? 'voto' : 'votos'}</span></p>
+        <div class="cartas otras">${otras.map((x, i) => `<div class="carta autor" style="--i:${i};--c:${color(x.id)}">${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos}</strong></footer></div>`).join('')}</div>`;
       return `${cabecera(r)}<h2 class="frase frase-chica">${completar(r.pregunta)}</h2>
         <div class="cartas">${r.res.respuestas.map((x, i) => `<div class="carta autor ${x.votos === max ? 'top' : ''}" style="--i:${i};--c:${color(x.id)}">
           ${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos} ${x.votos === 1 ? 'voto' : 'votos'}</strong></footer></div>`).join('')
@@ -284,7 +312,7 @@
 
   function pintarEscenario() {
     const base = S.r ? Object.assign({}, S.r, { respondieron: 0, esperados: 0, aciertos: 0 }) : null;
-    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil],
+    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil], lectura(),
       // La cuenta y la pausa van aparte: no deben repetir las animaciones del resultado.
       S.plan && Object.assign({}, S.plan, { sigueEn: 0, pausa: 0 }),
       S.phase === 'LOBBY' || S.phase === 'PODIUM' ? S.players.map((p) => [p.id, p.nombre, p.avatar, p.joined, p.paused, p.puntos, p.bot]) : 0]);
@@ -366,7 +394,6 @@
       entrarRonda = () => director.ronda(S.game, cambio);
     }
     if (S.phase === 'ACTING') audio.sfx('silbato');
-    if (S.game === 'locas' && S.phase === 'VOTING') S.r.respuestas.slice(0, 6).forEach((_, i) => audio.sfx('carta', { en: i * 0.09 }));
     if (S.game === 'impostor') narrar(S.phase === 'ROLES' ? 'impostor_inicio' : 'impostor_voto', vars(r));
     else if (S.game === 'locas' && S.phase === 'VOTING') narrar('locas_voto');
     else if (S.game === 'mimica') narrar('mimica_inicio', vars(r));
@@ -488,7 +515,7 @@
     const k = clave(S);
     const faltan = S.r.esperados.filter((id) => !S.r.respondieron.includes(id));
     if (faltaUno.clave !== k) faltaUno = { clave: k, desde: 0, dicho: false };
-    if (comentario.clave !== k) comentario = { clave: k, en: Date.now() + 22000 };
+    if (comentario.clave !== k) comentario = { clave: k, en: Math.max(Date.now(), finLectura(S.r) - ahora() + Date.now()) + 22000 };
     if (faltan.length === 1 && S.r.esperados.length > 1) {
       if (!faltaUno.desde) faltaUno.desde = Date.now();
       if (!faltaUno.dicho && Date.now() - faltaUno.desde > 6000) {
@@ -670,7 +697,7 @@
       }
     });
     sync.iniciar();
-    setInterval(() => { tictac(); if (S) cuentaMix(S.plan); vigilarEspera(); }, 200);
+    setInterval(() => { tictac(); leer(); if (S) cuentaMix(S.plan); vigilarEspera(); }, 200);
   }
 
   window.NDJ.host = { iniciar };

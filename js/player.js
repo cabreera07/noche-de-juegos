@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, $, $$, esc, completar, toast, ahora, api, mando, cuentaMix } = window.NDJ;
+  const { JUEGOS, $, $$, esc, completar, toast, ahora, api, mando, cuentaMix, finLectura } = window.NDJ;
   const CLAVE = 'ndj_jugador';
   const RETRASO_PODIO = 13500;
   const RETRASO_RESULTADO = 6500; // deja que la pantalla principal revele primero
@@ -19,6 +19,7 @@
   let puntosVistos = null;
   let uniendo = false;
   let ultimaReaccion = 0;
+  let leyendo = false;          // la pantalla está leyendo los remates de Respuestas Locas
 
   function leerGuardado() { try { const g = JSON.parse(localStorage.getItem(CLAVE)); return g && g.nombre ? g : {}; } catch (e) { return {}; } }
   function guardar(perfil) { try { localStorage.setItem(CLAVE, JSON.stringify(perfil)); } catch (e) { /* modo privado */ } }
@@ -211,6 +212,7 @@
         return `<p class="pregunta-movil">${completar(r.pregunta)}</p><div class="mano">${r.cartas.map((t, i) => `<button class="carta" data-valor="${i}" data-num>${esc(t)}</button>`).join('')}</div>`;
       }
       if (voto !== null) return espera('Voto enviado');
+      if (leyendo) return mensaje('🎤', 'Mira la pantalla', 'Lean cada final en voz alta. Después votas aquí.');
       if (!r.respuestas.some((x) => !x.mia)) return mensaje('🃏', 'Solo está tu carta', 'Esta vez no puedes votar.');
       return `<p class="pregunta-movil">${completar(r.pregunta)}</p><div class="mano">${r.respuestas.map((x, i) => `
         <button class="carta" data-valor="${i}" data-num ${x.mia ? 'disabled' : ''}>${esc(x.texto)}${x.mia ? '<small>Esta es la tuya</small>' : ''}</button>`).join('')}</div>`;
@@ -244,6 +246,7 @@
 
   function pintar() {
     if (!S) return;
+    leyendo = S.phase === 'VOTING' && ahora() < finLectura(S.r);
     pintarBarra();
     const html = contenido();
     // Solo se redibuja si cambió algo: así no se corta un toque ni se destapa el rol.
@@ -296,6 +299,7 @@
 
   function relojes() {
     if (S) cuentaMix(S.plan);
+    if (S && leyendo && ahora() >= finLectura(S.r)) { if (navigator.vibrate) navigator.vibrate(60); pintar(); }
     if (!S || !S.r || !S.r.endsAt) return;
     const seg = Math.ceil(Math.min(S.r.total, Math.max(0, S.r.endsAt - ahora())) / 1000);
     $$('[data-reloj]').forEach((el) => {

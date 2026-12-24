@@ -6,7 +6,7 @@
   const JUEGOS = {
     mas: { nombre: '¿Quién es más probable que...?', corto: 'Más probable', icono: '👉', nota: 'Voten en secreto por alguien de la mesa' },
     impostor: { nombre: 'El Impostor', corto: 'El Impostor', icono: '🎭', nota: 'Todos saben la palabra menos uno' },
-    locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Completen la frase con su peor carta' },
+    locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Pónganle el peor final a la frase' },
     mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas', minimo: 2 },
     trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj' }
   };
@@ -24,6 +24,9 @@
     if (partes.length === 1) return carta ? `${esc(pregunta)} ${hueco}` : esc(pregunta);
     return partes.map(esc).join(hueco);
   }
+
+  /** Cuándo termina la lectura de remates en la pantalla (0 si no hay). */
+  const finLectura = (r) => (r && r.lectura ? r.lectura.desde + r.lectura.cada * r.respuestas.length : 0);
 
   /** Personas (sin bots) que están jugando, y a qué juegos les alcanza. */
   const personas = (players) => players.filter((p) => p.joined && !p.bot && !p.paused).length;
@@ -208,7 +211,7 @@
   }
 
   window.NDJ = {
-    cuentaMix, JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, ir,
+    cuentaMix, finLectura, JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, ir,
     api: { get, post, crearSync }, pintarConexion, mantenerDespierto
   };
   document.addEventListener('DOMContentLoaded', arrancar);

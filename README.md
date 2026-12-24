@@ -80,7 +80,7 @@ Opcional: `nombre_ana.mp3`, `nombre_joseluis.mp3`... con el nombre de cada jugad
 
 ## Contenido propio
 
-La hoja incluye 106 preguntas de más probable, 120 palabras de impostor, 60 frases y 157 cartas de Respuestas Locas, 187 mímicas y 140 trivias. Agrega, cambia o borra filas en cualquiera de esas pestañas; `Contenido.gs` solo se usa en la instalación. Cuando se acaban las preguntas sin usar, la columna `usada` se reinicia sola. En `Frases_Host` puedes poner varias frases por evento y se elige una al azar.
+La hoja incluye 106 preguntas de más probable, 120 palabras de impostor, 90 frases y 235 cartas de Respuestas Locas, 187 mímicas y 140 trivias. Agrega, cambia o borra filas en cualquiera de esas pestañas; `Contenido.gs` solo se usa en la instalación. Cuando se acaban las preguntas sin usar, la columna `usada` se reinicia sola. En Respuestas Locas la columna `tipo` une cada frase con cartas que le quedan: `cosa` ("un pato enojado"), `hacer` ("roncar") o `dicho` ("Yo no fui."); `{jugador}` se cambia por alguien de la mesa. En `Frases_Host` puedes poner varias frases por evento y se elige una al azar.
 
 ## Si algo falla
 

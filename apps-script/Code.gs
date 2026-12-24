@@ -26,6 +26,9 @@ const REANUDAR_MIX_MS = 5000;
 const EMOJIS = ['😂', '🥁', '🦗', '👏'];
 const MARCA_PARTIDA = 'PARTIDA_NUEVA';
 const VERSION_CONTENIDO = '2';
+const VERSION_LOCAS = '2';       // al cambiarla se reinstalan solo las dos pestañas de Respuestas Locas
+const PESTANAS_LOCAS = ['RespuestasLocas_Preguntas', 'RespuestasLocas_Cartas'];
+const TIPOS_LOCAS = ['cosa', 'hacer', 'dicho'];
 const LARGO_NOMBRE = 14;
 const EN_LINEA_MS = 25000;
 const LUGAR_LIBRE_MS = 120000;   // tras este tiempo sin señal, otro celular puede retomar el nombre
@@ -116,8 +119,13 @@ function cargar_() {
     // Primera vez con esta versión: instala el banco de contenido y empieza una partida limpia.
     instalar_(true);
     hoja_('Historial').appendRow([new Date(), MARCA_PARTIDA, '', '']);
-    PropertiesService.getScriptProperties().setProperty('CONTENIDO', VERSION_CONTENIDO);
+    PropertiesService.getScriptProperties().setProperties({ CONTENIDO: VERSION_CONTENIDO, LOCAS: VERSION_LOCAS });
     return estadoNuevo_();
+  }
+  const locasNuevas = props.LOCAS !== VERSION_LOCAS;
+  if (locasNuevas) {
+    instalar_(true, PESTANAS_LOCAS);
+    PropertiesService.getScriptProperties().setProperty('LOCAS', VERSION_LOCAS);
   }
   const partes = Number(props.ST_N || 0);
   if (!partes) return estadoNuevo_();
@@ -125,7 +133,7 @@ function cargar_() {
   for (let i = 0; i < partes; i++) texto += props['ST_' + i] || '';
   try {
     // Completa los campos que falten si la partida empezó con una versión anterior.
-    return Object.assign({ cartasUsadas: [], joined: [], paused: [] }, JSON.parse(texto));
+    return Object.assign({ cartasUsadas: [], joined: [], paused: [] }, JSON.parse(texto), locasNuevas ? { cartasUsadas: [] } : {});
   } catch (err) {
     console.error('Estado ilegible, se crea uno nuevo desde la hoja.');
     return estadoNuevo_();
@@ -271,7 +279,10 @@ function vistaHost_(st) {
     }
     if (st.game === 'locas') {
       pub.pregunta = r.pregunta;
-      if (st.phase === 'VOTING') pub.respuestas = r.subs.map(function (s) { return s.texto; });
+      if (st.phase === 'VOTING') {
+        pub.respuestas = r.subs.map(function (s) { return s.texto; });
+        pub.lectura = r.lectura || null;
+      }
     }
     if (st.game === 'mimica') {
       pub.actor = r.actor;
@@ -359,6 +370,7 @@ function vistaJugador_(st, id) {
       pub.miCarta = valor_(r.elegidas, id);
     } else if (st.phase === 'VOTING') {
       pub.respuestas = r.subs.map(function (s) { return { texto: s.texto, mia: s.id === id }; });
+      pub.lectura = r.lectura || null;
       pub.miVoto = valor_(r.votos, id);
     }
   }
@@ -718,8 +730,12 @@ function iniciarRonda_(st) {
     r.pistas = pistasDeBots_(st, f, jugadores, r.impostor);
     reloj_(r, DURACION_MS.impostor);
   } else if (st.game === 'locas') {
-    r.pregunta = tomar_('RespuestasLocas_Preguntas', 1, true)[0].pregunta;
-    r.manos = repartir_(st, jugadores);
+    const f = tomar_('RespuestasLocas_Preguntas', 1, true)[0];
+    const personas = jugadores.filter(function (id) { return !esBot_(st, id); });
+    const alguien = azar_(personas.length ? personas : jugadores);
+    const nombre = st.players.filter(function (p) { return p.id === alguien; })[0].nombre;
+    r.pregunta = f.pregunta.split('{jugador}').join(nombre);
+    r.manos = repartir_(st, jugadores, tipoLocas_(f));
     r.elegidas = {};
   } else if (st.game === 'mimica') {
     r.actor = siguienteActor_(st, jugadores);
@@ -788,7 +804,12 @@ function avanzar_(st, motivo) {
     }));
     r.manos = {};
     if (r.subs.length < 2) cerrarRonda_(st, motivo);
-    else st.phase = 'VOTING';
+    else {
+      // La pantalla lee la frase con cada remate, uno por uno, antes de votar.
+      const n = r.subs.length;
+      r.lectura = { desde: Date.now() + MARGEN_INICIO_MS, cada: n <= 4 ? 4200 : n <= 6 ? 3600 : 3000 };
+      st.phase = 'VOTING';
+    }
   } else if (st.phase === 'READY') {
     r.palabras = tomar_('Mimica', PALABRAS_POR_TURNO, false);
     st.ultimoActor = r.actor;
@@ -931,22 +952,39 @@ function siguienteActor_(st, jugadores) {
   return jugadores[0];
 }
 
-function repartir_(st, jugadores) {
-  const cartas = tabla_('RespuestasLocas_Cartas').filas.filter(function (f, i, todas) {
+/** Tipo de una frase o carta. Lo que no tenga uno válido cuenta como "cosa". */
+function tipoLocas_(f) {
+  const t = String(f.tipo || '').toLowerCase();
+  return TIPOS_LOCAS.indexOf(t) >= 0 ? t : TIPOS_LOCAS[0];
+}
+
+/** Cinco cartas por persona, todas del tipo que le queda a la frase. */
+function repartir_(st, jugadores, tipo) {
+  const cartas = tabla_('RespuestasLocas_Cartas').filas.filter(function (f) {
+    return tipoLocas_(f) === tipo;
+  }).filter(function (f, i, todas) {
     return todas.findIndex(function (x) { return x.respuesta === f.respuesta; }) === i;
   });
   if (cartas.length < CARTAS_POR_MANO) {
-    throw aviso_('La pestaña RespuestasLocas_Cartas necesita al menos ' + CARTAS_POR_MANO + ' cartas distintas.');
+    throw aviso_('La pestaña RespuestasLocas_Cartas necesita al menos ' + CARTAS_POR_MANO + ' cartas distintas de tipo "' + tipo + '".');
   }
   // Primero salen las cartas que no se han repartido esta noche.
   let mazo = mezclar_(cartas.filter(function (f) { return st.cartasUsadas.indexOf(f._fila) < 0; }));
   const manos = {};
+  let enMesa = [];
   jugadores.forEach(function (id) {
     if (mazo.length < CARTAS_POR_MANO) {
-      st.cartasUsadas = mazo.map(function (f) { return f._fila; });
-      mazo = mazo.concat(mezclar_(cartas.filter(function (f) { return mazo.indexOf(f) < 0; })));
+      // Se acabaron las de este tipo: vuelven las ya usadas, dejando al final las que alguien tiene en la mano.
+      const deEsteTipo = cartas.map(function (f) { return f._fila; });
+      st.cartasUsadas = st.cartasUsadas.filter(function (n) { return deEsteTipo.indexOf(n) < 0; });
+      const resto = cartas.filter(function (f) { return mazo.indexOf(f) < 0; });
+      mazo = mazo.concat(
+        mezclar_(resto.filter(function (f) { return enMesa.indexOf(f) < 0; })),
+        mezclar_(resto.filter(function (f) { return enMesa.indexOf(f) >= 0; }))
+      );
     }
     const mano = mazo.splice(0, CARTAS_POR_MANO);
+    enMesa = enMesa.concat(mano);
     st.cartasUsadas = st.cartasUsadas.concat(mano.map(function (f) { return f._fila; }));
     manos[id] = mano.map(function (f) { return f.respuesta; });
   });
@@ -1017,7 +1055,8 @@ function programarBots_(st) {
     const espera = st.phase === 'ROLES'
       ? 9000 + r.orden.indexOf(id) * 6000
       : rango[0] + Math.random() * (rango[1] - rango[0]);
-    r.bots[id] = Math.round(Date.now() + espera);
+    const lectura = st.phase === 'VOTING' && r.lectura ? r.lectura.desde + r.lectura.cada * r.subs.length - Date.now() : 0;
+    r.bots[id] = Math.round(Date.now() + lectura + espera);
   });
 }
 
@@ -1223,7 +1262,9 @@ function setupSheet() {
   conCandado_(function () {
     const props = PropertiesService.getScriptProperties();
     const creadas = instalar_(false);
+    // Las pestañas de Locas de una versión anterior las cambia cargar_().
     props.setProperty('CONTENIDO', VERSION_CONTENIDO);
+    if (creadas.indexOf(PESTANAS_LOCAS[0]) >= 0 && creadas.indexOf(PESTANAS_LOCAS[1]) >= 0) props.setProperty('LOCAS', VERSION_LOCAS);
     console.log(creadas.length ? 'Pestañas creadas: ' + creadas.join(', ') : 'Todas las pestañas ya existían.');
   });
   limpiarEstado();
@@ -1233,11 +1274,11 @@ function setupSheet() {
  * Escribe las pestañas con el banco de Contenido.gs.
  * Con reemplazar = true renueva el contenido de los juegos y vacía Jugadores; Historial se conserva.
  */
-function instalar_(reemplazar) {
+function instalar_(reemplazar, solo) {
   const libro = SpreadsheetApp.getActiveSpreadsheet();
   const defs = datosIniciales_();
   const hechas = [];
-  Object.keys(defs).forEach(function (nombre) {
+  (solo || Object.keys(defs)).forEach(function (nombre) {
     let h = libro.getSheetByName(nombre);
     if (h && (!reemplazar || nombre === 'Historial')) return;
     if (h) {
@@ -1292,6 +1333,12 @@ function datosIniciales_() {
       return todas.concat(banco[cat].map(function (l) { return [cat].concat(l.split('|')); }));
     }, []);
   };
+  /** { tipo: ['texto', ...] } -> [['texto', tipo], ...] */
+  const conTipo = function (banco) {
+    return TIPOS_LOCAS.reduce(function (todas, tipo) {
+      return todas.concat(banco[tipo].map(function (t) { return [t, tipo]; }));
+    }, []);
+  };
   return {
     Jugadores: { cab: ['id', 'nombre', 'avatar', 'audio_nombre', 'puntos'], anchos: [90, 160, 80, 200, 80], filas: [] },
     MasProbable: { cab: ['id', 'pregunta', 'usada'], anchos: [60, 620, 80], filas: conId('m', BANCO_MAS) },
@@ -1299,10 +1346,10 @@ function datosIniciales_() {
       cab: ['id', 'categoria', 'palabra', 'pista', 'asociaciones', 'usada'], anchos: [60, 170, 200, 400, 400, 80],
       filas: conId('i', porCategoria(BANCO_IMPOSTOR))
     },
-    RespuestasLocas_Preguntas: { cab: ['id', 'pregunta', 'usada'], anchos: [60, 620, 80], filas: conId('q', BANCO_LOCAS_PREGUNTAS) },
+    RespuestasLocas_Preguntas: { cab: ['id', 'pregunta', 'tipo', 'usada'], anchos: [60, 620, 90, 80], filas: conId('q', conTipo(BANCO_LOCAS_PREGUNTAS)) },
     RespuestasLocas_Cartas: {
-      cab: ['id', 'respuesta'], anchos: [60, 520],
-      filas: BANCO_LOCAS_CARTAS.map(function (c, i) { return ['c' + (i + 1), c]; })
+      cab: ['id', 'respuesta', 'tipo'], anchos: [60, 520, 90],
+      filas: conTipo(BANCO_LOCAS_CARTAS).map(function (c, i) { return ['c' + (i + 1)].concat(c); })
     },
     Mimica: { cab: ['id', 'categoria', 'palabra', 'usada'], anchos: [60, 180, 340, 80], filas: conId('w', porCategoria(BANCO_MIMICA)) },
     Trivia: {

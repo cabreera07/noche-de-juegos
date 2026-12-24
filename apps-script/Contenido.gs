@@ -248,228 +248,355 @@ Dinosaurio|Ya no se ve por aquí|huesos,enorme,museo,huevo,rugido
 Genio de la lámpara|Trabaja por encargo|deseos,humo,tres,frotar,magia`)
 };
 
-const BANCO_LOCAS_PREGUNTAS = lineas_(`
-Abrí el refrigerador a las tres de la mañana y encontré ____.
-El secreto de la abuela para vivir cien años es ____.
-El nuevo deporte olímpico consiste en esquivar ____.
-La aerolínea perdió mi maleta y a cambio me entregó ____.
-La clave de mi éxito fue combinar disciplina con ____.
-El plan era perfecto hasta que apareció ____.
-El museo cerró su sala principal para exhibir ____.
-Los científicos por fin lograron explicar ____.
-El vecino tocó la puerta para pedirme prestado ____.
-La película ganó todos los premios gracias a su escena con ____.
-Para calmar los nervios, imagino ____.
-El menú de hoy cierra con ____.
-Lo primero que me llevaría a una isla desierta es ____.
-Hoy en las noticias: aparece en el parque ____.
-Mi superpoder sería controlar ____.
-Este año la familia decidió regalarme ____.
-En el fondo de la mochila encontré ____.
-La maestra me preguntó por la tarea y le mostré ____.
-Debajo de la cama no hay un monstruo, hay ____.
-El invento del siglo es ____.
-La nueva mascota de la casa es ____.
-Lo que de verdad hay en el espacio es ____.
-El mago metió la mano en el sombrero y sacó ____.
-Mi equipo de fútbol tiene un nuevo delantero: ____.
-El tesoro del pirata resultó ser ____.
-La próxima película de superhéroes tratará sobre ____.
-El perro enterró en el jardín ____.
-Si fuera presidente, haría obligatorio ____.
-Mi canción favorita se titula "____".
-Lo que nunca debe faltar en una fiesta es ____.
-El doctor me recetó ____.
-La abuela ya no teje suéteres, ahora colecciona ____.
-Los extraterrestres llegaron y lo único que pidieron fue ____.
-El hada de los dientes me dejó ____.
-En la foto familiar salió por accidente ____.
-El ingrediente secreto de la sopa era ____.
-Mi despertador ya no suena, ahora usa ____.
-El premio mayor de la rifa es ____.
-Se canceló el partido por culpa de ____.
-Mi robot solo sabe hacer una cosa: ____.
-El rey cambió su corona por ____.
-Lo que se escuchaba en el ático era ____.
-En mi restaurante, el platillo estrella será ____.
-El profesor chiflado mezcló dos pociones y creó ____.
-Para dormir bien, la gente recomienda ____.
-Mi excusa por llegar tarde fue ____.
-El dinosaurio no se extinguió por un meteorito, sino por ____.
-En la cápsula del tiempo guardamos ____.
-El nuevo juguete de moda es ____.
-La estatua de la plaza ahora representa ____.
-El disfraz ganador del concurso fue ____.
-En el año 3000 todos tendrán en casa ____.
-La tía llegó a la cena con ____.
-El gato me mira como si yo fuera ____.
-La receta decía "una pizca de sal" y le puse ____.
-Mi parte favorita de las vacaciones fue ____.
-El detective resolvió el caso gracias a ____.
-La atracción más temida del parque se llama "____".
-El récord mundial que quiero romper es el de ____.
-Se busca, se ofrece recompensa: ____.
-`);
+/**
+ * Respuestas Locas: cada frase tiene un tipo y solo se reparten cartas de ese tipo,
+ * para que cualquier remate le quede bien. {jugador} se cambia por alguien de la mesa.
+ *   cosa  -> algo o alguien, en singular:  "Pedí una pizza y me llegó ____."
+ *   hacer -> un verbo sin conjugar:        "Me corrieron del cine por ____."
+ *   dicho -> algo que se dice:             "El pirata dijo: “____”"
+ */
+const BANCO_LOCAS_PREGUNTAS = {
+  cosa: lineas_(`
+Pedí una pizza y me llegó ____.
+{jugador} siempre trae en la mochila ____.
+Debajo de la cama de {jugador} hay ____.
+La nueva mascota de {jugador} es ____.
+Me sacaron una radiografía y encontraron ____.
+Para mi cumpleaños solo quiero ____.
+El mago metió la mano al sombrero y sacó ____.
+La NASA encontró en Marte ____.
+En el avión me tocó junto a ____.
+El ingrediente secreto de la salsa es ____.
+No le tengo miedo a nada, excepto a ____.
+Cambio a mi hermano por ____.
+{jugador} se casaría con ____.
+Entraron a robar a la casa y solo se llevaron ____.
+En los billetes debería salir ____.
+Santa se equivocó y me trajo ____.
+La foto de perfil de {jugador} debería ser ____.
+En el aeropuerto revisaron la maleta de {jugador} y encontraron ____.
+{jugador} lloró tres días por ____.
+Compré un celular por internet y me llegó ____.
+El nuevo entrenador de la selección es ____.
+Anoche soñé que me perseguía ____.
+En su vida pasada, {jugador} fue ____.
+Lo que se oye en el techo es ____.
+Me quedé en el elevador con ____.
+De postre hay ____.
+{jugador} se tatuó en la espalda ____.
+Fui a la playa y me picó ____.
+Gané la rifa. El premio era ____.
+Mi abuela escondió en su bolsa ____.
+`),
+  hacer: lineas_(`
+Me corrieron del cine por ____.
+El talento oculto de {jugador} es ____.
+{jugador} ganó la medalla de oro en ____.
+En este museo está prohibido ____.
+Cada ocho horas, el doctor me mandó ____.
+El secreto de un matrimonio feliz es ____.
+{jugador} renunció a su trabajo para ____.
+Lo único que aprendí en la escuela fue a ____.
+Los extraterrestres vinieron a la Tierra a ____.
+Detuvieron a {jugador} por ____.
+A las tres de la mañana, {jugador} se levanta a ____.
+Mi abuela se hizo famosa por ____.
+En la primera cita, nunca es buena idea ____.
+Mi propósito de año nuevo es dejar de ____.
+A la boda solo fui a ____.
+El nuevo deporte olímpico es ____.
+Cuando nadie está mirando, a {jugador} le gusta ____.
+Si gano la lotería, lo primero que haré es ____.
+Mi robot se descompuso y ahora solo sabe ____.
+El superpoder de {jugador} es ____.
+Perdí el avión por ____.
+Para impresionar a mis suegros intenté ____.
+No me quiero morir sin antes ____.
+A {jugador} le pagan por ____.
+Mi mamá solo me dio un consejo: nunca ____.
+En la entrevista de trabajo me pidieron ____.
+La clave para vivir cien años es ____.
+Unos van al gimnasio. {jugador} prefiere ____.
+Los vecinos se quejaron: {jugador} no deja de ____.
+Me castigaron un mes por ____.
+`),
+  dicho: lineas_(`
+Me declararon su amor y contesté: “____”
+Las últimas palabras del pirata fueron: “____”
+El bebé habló por primera vez y dijo: “____”
+Me detuvo la policía y dije: “____”
+{jugador} se topó con un oso y le dijo: “____”
+En plena boda le preguntaron si aceptaba y {jugador} dijo: “____”
+Mi despertador ya no suena. Ahora dice: “____”
+Le van a hacer una estatua a {jugador}. Abajo dirá: “____”
+{jugador} se equivocó de chat y le mandó a su jefe: “____”
+Los extraterrestres mandaron su primer mensaje: “____”
+El perro aprendió a hablar y lo primero que dijo fue: “____”
+{jugador} ganó el Óscar y en su discurso dijo: “____”
+El letrero en la puerta de {jugador} dice: “____”
+Llegué tarde al trabajo y mi excusa fue: “____”
+El piloto agarró el micrófono y dijo: “____”
+{jugador} le preguntó al espejo mágico y le contestó: “____”
+Abrí la galleta de la fortuna y decía: “____”
+La camiseta favorita de {jugador} dice: “____”
+Mi abuela vio mi corte de pelo y dijo: “____”
+A media operación, el cirujano dijo: “____”
+El fantasma de la casa por fin habló: “____”
+La maestra calificó mi examen y escribió: “____”
+Le dije a mi mamá que tenía hambre y contestó: “____”
+{jugador} contesta el teléfono diciendo: “____”
+El loro de {jugador} repite todo el día: “____”
+El GPS se cansó de {jugador} y le dijo: “____”
+Rapunzel se asomó por la torre y gritó: “____”
+Santa leyó la carta de {jugador} y dijo: “____”
+Nos vio llegar el mesero y dijo: “____”
+A mitad del maratón, {jugador} gritó: “____”
+`)
+};
 
-const BANCO_LOCAS_CARTAS = lineas_(`
-una silla llena de ropa ni limpia ni sucia
-el calcetín que nunca regresó
-un pato sorprendentemente bien vestido
-una cabra con diploma
-tres mapaches con un plan de negocios
-un robot aspirador con ansiedad
-una bolsa llena de otras bolsas
-el manual que nadie leyó
-una caja misteriosa que hace ruido
-un aplauso lento y sarcástico
-un GPS con problemas de confianza
-una coreografía ensayada en secreto
-una planta de plástico que igual se marchitó
-la contraseña del wifi escrita en jeroglíficos
-un gato que claramente me juzga
-media pizza fría y ninguna explicación
-el último trozo de pastel, con nombre ajeno
-un sombrero ridículo usado con total seguridad
-un karaoke sin control de volumen
-un audio de once minutos sin ningún punto
-la dieta que empieza el lunes
-un fantasma que paga renta
-una siesta de cuatro horas
-un mariachi en el momento equivocado
-el chat de la familia a las seis de la mañana
-una galleta de la fortuna pasivo-agresiva
-dos horas buscando los lentes que traía puestos
-una gallina con mucha autoestima
-un pingüino que odia el frío
-una tortuga con exceso de velocidad
-el abuelo aprendiendo a bailar por internet
-una piñata que se defiende
-un dragón alérgico al humo
-un vampiro que se desmaya con la sangre
-un pirata que se marea en el barco
-un ninja con zapatos que rechinan
-una llama en traje de gala
-un elefante escondido detrás de una lámpara
-una paloma con demasiada confianza
-un perezoso con prisa
-el primo que siempre dice "yo invito" y olvida la cartera
-un helado en pleno invierno
-una sopa que se come con tenedor
-una torre de panqueques de dos metros
-un frasco de galletas lleno de hilos
-un suéter tejido para una persona con tres brazos
-un paraguas que solo funciona cuando hay sol
-una cuchara doblada por la mente, o por el helado
-una almohada con opiniones
-un despertador que pide cinco minutos más
-una maleta llena solo de cargadores
-un teléfono con uno por ciento de batería
-la foto donde todos salieron con los ojos cerrados
-un baile de la victoria demasiado largo
-un chiste explicado paso a paso
-un estornudo en pleno silencio
-una risa contagiosa en la biblioteca
-el tío que grita "¡gol!" antes de tiempo
-un trofeo por participar
-una medalla de chocolate a medio derretir
-un mapa dibujado de memoria
-un tesoro que resultó ser un botón
-una alfombra voladora con multa por exceso de velocidad
-una varita mágica sin pilas
-un unicornio en hora pico
-un dinosaurio con brazos demasiado cortos para aplaudir
-una bruja con escoba eléctrica
-un extraterrestre pidiendo indicaciones
-un astronauta que olvidó apagar la estufa
-un submarino con ventanas abiertas
-una bicicleta de una sola rueda y muchas ganas
-un castillo inflable en una reunión seria
-una guerra de almohadas con árbitro
-un campeonato de quedarse quieto
-una orquesta de ollas y cucharas
-una flauta tocada con entusiasmo y sin talento
-la canción que nadie puede sacarse de la cabeza
-un loro que cuenta secretos
-un perro que se comió la tarea y sacó buena nota
-un hámster con entrenador personal
-una vaca que hace yoga
-una abeja vegetariana
-un cangrejo que camina hacia adelante
-un pez con miedo al agua
-un búho que se duerme temprano
-una jirafa jugando a las escondidas
-un koala con agenda ocupada
-un mosquito a las tres de la mañana
-cuarenta y siete pestañas abiertas
-un cupón vencido y mucha actitud
-la fila más lenta del supermercado
-un carrito con una rueda rebelde
-una puerta que dice "jale" y todos empujan
-un ascensor con música dramática
-un semáforo indeciso
-un mueble armado con piezas sobrantes
-una escalera eléctrica apagada
-una linterna para buscar la linterna
-un muñeco de nieve bronceado
-un castillo de arena con hipoteca
-una sandía de cumpleaños
-un sándwich de tres pisos con vista al mar
-un taco que se desarma al primer mordisco
-una cebolla que hace llorar de risa
-un aguacate que estuvo listo durante seis segundos
-el brócoli disfrazado de postre
-una gelatina que tiembla de miedo
-un chile que decía "no pica"
-palomitas en el sofá para los próximos diez años
-la servilleta que nadie ofreció
-el control remoto debajo de alguien
-la mirada de mamá desde el otro lado de la sala
-un abrazo de oso de alguien muy pequeño
-el consejo que nadie pidió
-una lista de pendientes con un solo pendiente
-un discurso improvisado de cuarenta minutos
-una adivinanza sin respuesta
-un secreto contado con megáfono
-una sorpresa que ya todos sabían
-una pijama elegante
-unos zapatos con luces
+const BANCO_LOCAS_CARTAS = {
+  cosa: lineas_(`
+un pato enojado
+una chancla voladora
+un tamal con lentes
+una abuela en patineta
+medio taco
+un calcetín mojado
+un pollo con corbata
+una cabra con licencia
+un mapache con prisa
+una papa
+un aguacate pasado
+un payaso en su día libre
+una vaca en bikini
+un perro con maestría
+un pingüino en chanclas
+un chile que “no pica”
+un hámster musculoso
+un queso con pelos
+un cocodrilo con frenos
+una piñata igualita a mí
+una licuadora poseída
+un bebé con bigote
+una gallina detective
+un flan nervioso
+un frijol en el diente
+una tortuga con turbo
+un gato que cobra renta
+una paloma mafiosa
+un caracol en moto
+un oso en calzones
+un vampiro con caries
+una llama que escupe
+un unicornio despeinado
+un pepino
+un elote de traje
+un foco fundido
+un chicle usado
+un recibo de la luz
+un zombi vegetariano
+un zapato sin su par
+un pulpo cariñoso
+un dinosaurio tímido
+una momia sin papel
+un mosquito cantante
+una silla llena de ropa
+un refrigerador vacío
 un disfraz de lechuga
-una peluca con vida propia
-un bigote falso muy convincente
-una capa de superhéroe atorada en la puerta
-un superhéroe que solo trabaja martes y jueves
-una villana que devuelve los libros a tiempo
-un genio que concede medio deseo
-un espejo demasiado sincero
-una nube con forma de otra nube
-un arcoíris en blanco y negro
-una estrella fugaz con retraso
-un volcán de bicarbonato fuera de control
-un experimento que huele raro
-una máquina del tiempo que solo va al martes pasado
-un robot que pide vacaciones
-un dron que extraña su casa
-una videollamada con el micrófono apagado
-un filtro de perrito que no se quita
-la actualización que empieza en el peor momento
-un concierto de grillos
-una carrera de caracoles muy emocionante
-un maratón hasta el refrigerador
-una reverencia innecesaria
-una ola en el estadio de una sola persona
-un "ya casi llego" enviado desde la cama
-un minuto de silencio que duró tres segundos
-una bola de nieve en el bolsillo
-una banda de rock formada por abuelas
-un cocodrilo con sonrisa de foto escolar
-una biblioteca donde todos gritan
-la mitad de un rompecabezas
-un tambor regalado al hijo del vecino
-un barco dentro de una botella dentro de otro barco
-una silla con complejo de trono
-el botón que decía "no tocar"
-una papa con forma de famoso
-`);
+un ratón con tarjeta de crédito
+una rana en terapia
+una peluca
+una tía con karaoke
+un ninja ruidoso
+un cactus con ganas de abrazos
+un control sin pilas
+un robot chismoso
+una lombriz con sombrero
+un tiburón sin dientes
+un moco famoso
+un gas misterioso
+una salchicha bailarina
+un loro grosero
+una bolsa llena de bolsas
+un muñeco de nieve sudado
+una jirafa con bufanda
+un huevo con ojos
+un mariachi perdido
+un fantasma con hambre
+una pelusa de ombligo
+un señor en pijama
+una sopa fría
+un burro con wifi
+una señora que dice “ay, no”
+un dragón con hipo
+un pirata mareado
+una cucaracha con tacones
+un pan mordido
+un pie izquierdo extra
+un ex de alguien
+un aplauso incómodo
+una nube con mal humor
+`),
+  hacer: lineas_(`
+roncar
+bailar con la escoba
+oler calcetines
+ladrarle al cartero
+llorar con los comerciales
+regañar a las plantas
+contar chistes malos
+gritar “¡gol!” en silencio
+abrazar desconocidos
+dormir con los ojos abiertos
+masticar con la boca abierta
+esconder el control remoto
+robar papas ajenas
+cantar en la regadera
+estornudar encima de todos
+perseguir palomas
+fingir un desmayo
+pedir fiado
+lamer la tapa del yogur
+correr en cámara lenta
+usar calzones de superhéroe
+caminar como pingüino
+esconder el último taco
+abrir la puerta en toalla
+saludar a quien no era
+comer pastel a escondidas
+imitar gallinas
+pelear con la licuadora
+espiar a los vecinos
+dar consejos que nadie pidió
+bailar en el elevador
+decir “ya voy” y no ir
+echarle la culpa al perro
+hacer berrinche
+platicar con el espejo
+poner cumbias a todo volumen
+pedir la cuenta y correr
+jugar con la comida
+reír en el peor momento
+ver videos de gatitos
+repetir plato cinco veces
+cobrar los abrazos
+besar un sapo
+peinar al gato
+bañar pescados
+tocar el timbre y correr
+mandar audios de diez minutos
+comer la tarea
+quemar el agua
+hacer ruidos de motor
+maullar
+contar chismes
+no hacer nada
+responder “igualmente” al mesero
+bailar sin música
+dormir en la regadera
+tropezar con el aire
+soplarle a la sopa ajena
+eructar el abecedario
+chupar limones
+hablar en tercera persona
+abrir el refri cada cinco minutos
+vender piedras
+cortar pizza con tijeras
+rascarle la espalda a un extraño
+aplaudirle al microondas
+hacer drama
+poner cara de foto
+hablar con la boca llena
+morder el helado
+ponerle nombre a las moscas
+usar chanclas con calcetines
+apostar los zapatos
+hacer trampa en la lotería
+dar vueltas hasta marear a alguien
+comer sandía con cuchara
+gritarle a la tele
+silbar muy mal
+`),
+  dicho: lineas_(`
+No, gracias.
+¿Y la comida?
+Depende, ¿quién pregunta?
+Mi mamá no me deja.
+Yo no fui.
+Fue el perro.
+Ya casi llego.
+¿Me lo das por escrito?
+Cinco minutitos más.
+Huele raro.
+¿Con salsa o sin salsa?
+Sí, pero no.
+Ni modo.
+Uy.
+Se me hizo fácil.
+¡Agáchense!
+¿Tienen wifi?
+Eso dicen todos.
+Te lo dije.
+Hoy no. Mañana.
+Perdón, estaba en silencio.
+¿Alguien vio mis pantalones?
+Esto no venía en el manual.
+Igualmente.
+¿Cuánto es lo menos?
+Esto se va a descontrolar.
+En las fotos se veía más grande.
+No sé, es mi primer día.
+Ay, qué pena.
+¿Ya puedo llorar?
+Se aceptan propinas.
+¡Corran!
+¡Sorpresa!
+Quiero hablar con el gerente.
+Nadie me entiende.
+Miau.
+Firme aquí, por favor.
+Estoy a dieta.
+¿Tú otra vez?
+Eso no se toca.
+Se acabó el papel.
+¿Quién trajo el pastel?
+No me veas así.
+Con esa cara, no.
+Mejor pedimos pizza.
+Apaga la luz al salir.
+Tienes cara de lunes.
+Había dos por uno.
+Ponte suéter.
+Aquí no es.
+Me debes dinero.
+Eso te pasa por andar con el celular.
+¿Y si mejor nos vamos?
+Me dan alergia los lunes.
+Lo leí en internet.
+No tengo pruebas, pero tampoco dudas.
+¡Guácala!
+¡Bingo!
+Pregúntale a tu papá.
+Estaba así cuando llegué.
+Dejé los frijoles en la lumbre.
+Esto cuenta como ejercicio.
+Sonríe, te están grabando.
+Un aplauso para mí.
+¿Eso era todo?
+Yo solo vine por la comida.
+Se cancela todo.
+Otra vez, pero con ganas.
+Prefiero no opinar.
+Shhh, ahí viene.
+¿Me prestas tu baño?
+A mí ni me miren.
+Quítate, que ahí voy.
+No era penal.
+Traigo prisa.
+¿Es con ropa?
+Hay comida en la casa.
+`)
+};
 
 const BANCO_MIMICA = {
   'Acción': lineas_(`
