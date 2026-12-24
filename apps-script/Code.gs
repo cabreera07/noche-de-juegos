@@ -1,7 +1,7 @@
 /**
  * NOCHE DE JUEGOS - Backend (Google Apps Script + Google Sheets)
  *
- * 1. Pega este archivo en Extensiones > Apps Script de tu hoja.
+ * 1. Pega este archivo y Contenido.gs en Extensiones > Apps Script de tu hoja.
  * 2. Ejecuta setupSheet() una vez.
  * 3. Implementar > Nueva implementación > Aplicación web
  *    (Ejecutar como: Yo / Acceso: Cualquier persona).
@@ -23,6 +23,19 @@ const MARGEN_CIERRE_MS = 800;    // tolera respuestas enviadas en el último ins
 const DURACION_MS = { impostor: 180000, mimica: 60000, trivia: 25000 };
 const EMOJIS = ['😂', '🥁', '🦗', '👏'];
 const MARCA_PARTIDA = 'PARTIDA_NUEVA';
+const VERSION_CONTENIDO = '2';
+const LARGO_NOMBRE = 14;
+const EN_LINEA_MS = 25000;
+const LUGAR_LIBRE_MS = 120000;   // tras este tiempo sin señal, otro celular puede retomar el nombre
+const MESA_CON_BOTS = 4;
+const BOT_ACIERTA_IMPOSTOR = 0.45;
+const BOT_ACIERTA_TRIVIA = 0.5;
+const AVATARES = ['🦊', '🐙', '🦉', '🐸', '🐼', '🦁', '🐯', '🐨', '🦄', '🐵', '🐧'];
+const BOTS = [
+  ['Don Tornillo', '🤖'], ['Tía Wifi', '👾'], ['Lady Tostada', '🍞'], ['Señor Pixel', '👽'],
+  ['Abuela Turbo', '🚀'], ['Doctor Waffle', '🧇'], ['Sir Calcetín', '🧦'], ['Profe Enchufe', '🔌'],
+  ['Chispitas', '⚡'], ['Capitán Queso', '🧀']
+];
 
 const FASE_INICIAL = {
   mas: 'VOTING', impostor: 'ROLES', locas: 'PICKING', mimica: 'READY', trivia: 'ANSWERING'
@@ -97,6 +110,13 @@ function conCandado_(fn) {
 /** Lee desde PropertiesService. Llamar siempre con el candado tomado. */
 function cargar_() {
   const props = PropertiesService.getScriptProperties().getProperties();
+  if (props.CONTENIDO !== VERSION_CONTENIDO) {
+    // Primera vez con esta versión: instala el banco de contenido y empieza una partida limpia.
+    instalar_(true);
+    hoja_('Historial').appendRow([new Date(), MARCA_PARTIDA, '', '']);
+    PropertiesService.getScriptProperties().setProperty('CONTENIDO', VERSION_CONTENIDO);
+    return estadoNuevo_();
+  }
   const partes = Number(props.ST_N || 0);
   if (!partes) return estadoNuevo_();
   let texto = '';
@@ -148,10 +168,11 @@ function leerEstado_() {
   const guardado = CacheService.getScriptCache().get('ST');
   let st = guardado ? JSON.parse(guardado) : null;
   if (!st) st = conCandado_(function () { const s = cargar_(); guardar_(s); return s; });
-  if (vencido_(st)) {
+  if (vencido_(st) || botsListos_(st)) {
     st = mutar_(function (s) {
-      if (!vencido_(s)) return false;
-      avanzar_(s, 'tiempo');
+      if (botsListos_(s)) moverBots_(s);
+      else if (vencido_(s)) avanzar_(s, 'tiempo');
+      else return false;
     });
   }
   return st;
@@ -164,7 +185,7 @@ function vencido_(st) {
 function estadoNuevo_() {
   return {
     v: 0, game: null, phase: 'LOBBY', rid: 0, ronda: 0,
-    players: leerJugadores_(), joined: [], paused: [], ultimoActor: null, r: null, podio: null
+    players: leerJugadores_(), joined: [], paused: [], ultimoActor: null, cartasUsadas: [], r: null, podio: null
   };
 }
 
@@ -174,10 +195,14 @@ function leerVista_(role, playerId) {
   if (role === 'host') return vistaHost_(leerEstado_());
   if (role === 'player') {
     if (!playerId) throw aviso_('Falta indicar el jugador.');
-    CacheService.getScriptCache().put('VISTO_' + playerId, '1', 25);
+    marcarVisto_(playerId);
     return vistaJugador_(leerEstado_(), playerId);
   }
   throw aviso_('Rol no válido.');
+}
+
+function marcarVisto_(id) {
+  CacheService.getScriptCache().put('VISTO_' + id, String(Date.now()), LUGAR_LIBRE_MS / 1000);
 }
 
 function vistaHost_(st) {
@@ -194,7 +219,12 @@ function vistaHost_(st) {
     };
     const fin = st.phase === 'REVEAL';
     if (st.game === 'mas') pub.pregunta = r.pregunta;
-    if (st.game === 'impostor') pub.categoria = r.categoria;
+    if (st.game === 'impostor') {
+      pub.categoria = r.categoria;
+      pub.orden = r.orden;
+      pub.pistas = {};
+      r.vistos.forEach(function (id) { if (r.pistas[id]) pub.pistas[id] = r.pistas[id]; });
+    }
     if (st.game === 'locas') {
       pub.pregunta = r.pregunta;
       if (st.phase === 'VOTING') pub.respuestas = r.subs.map(function (s) { return s.texto; });
@@ -217,7 +247,8 @@ function vistaHost_(st) {
       return {
         id: p.id, nombre: p.nombre, avatar: p.avatar, audio: p.audio, puntos: p.puntos,
         joined: st.joined.indexOf(p.id) >= 0, paused: st.paused.indexOf(p.id) >= 0,
-        online: !!vistos['VISTO_' + p.id]
+        bot: !!p.bot,
+        online: !!p.bot || Date.now() - Number(vistos['VISTO_' + p.id] || 0) < EN_LINEA_MS
       };
     }),
     r: pub, podio: st.phase === 'PODIUM' ? st.podio : null,
@@ -233,6 +264,7 @@ function vistaJugador_(st, id) {
       return { id: p.id, nombre: p.nombre, avatar: p.avatar, puntos: p.puntos };
     }),
     yo: {
+      id: id,
       existe: st.players.some(function (p) { return p.id === id; }),
       joined: st.joined.indexOf(id) >= 0, paused: st.paused.indexOf(id) >= 0,
       enRonda: !!st.r && st.r.jugadores.indexOf(id) >= 0
@@ -256,6 +288,8 @@ function vistaJugador_(st, id) {
     pub.categoria = r.categoria;
     pub.esImpostor = r.impostor === id;
     pub.palabra = r.impostor === id ? null : r.palabra;
+    if (pub.esImpostor) pub.pista = r.pista;
+    pub.empieza = r.orden[0];
     pub.miVoto = valor_(r.votos, id);
   }
   if (st.game === 'locas') {
@@ -300,15 +334,13 @@ function valor_(mapa, id) {
   return mapa && mapa[id] !== undefined ? mapa[id] : null;
 }
 
+/** Lo que necesita el celular para elegir nombre y avatar. */
 function listaJugadores_() {
-  // En el lobby se relee la hoja, para que un jugador recién agregado aparezca enseguida.
-  let st = leerEstado_();
-  if (st.phase === 'LOBBY') st = mutar_(function (s) { recargarJugadores_(s); });
+  const st = leerEstado_();
   return {
-    ok: true,
-    players: st.players.map(function (p) {
-      return { id: p.id, nombre: p.nombre, avatar: p.avatar, ocupado: st.joined.indexOf(p.id) >= 0 };
-    })
+    ok: true, avatares: AVATARES, largo: LARGO_NOMBRE,
+    ocupados: st.players.filter(function (p) { return st.joined.indexOf(p.id) >= 0; })
+      .map(function (p) { return { id: p.id, nombre: p.nombre, avatar: p.avatar }; })
   };
 }
 
@@ -326,7 +358,7 @@ function accionHost_(st, b) {
     case 'start':
       if (!vigente) return false;
       if (!FASE_INICIAL[b.game]) throw aviso_('Ese juego no existe.');
-      recargarJugadores_(st);
+      podar_(st);
       st.game = b.game;
       iniciarRonda_(st);
       return;
@@ -349,22 +381,35 @@ function accionHost_(st, b) {
       revisarAvance_(st);
       return;
     }
+    case 'bot':
+      if (st.phase !== 'LOBBY') return false;
+      if (b.quitar) {
+        const bots = st.players.filter(function (p) { return p.bot; });
+        if (!bots.length) return false;
+        quitarJugador_(st, bots[bots.length - 1].id);
+        return;
+      }
+      if (st.joined.length >= MAX_JUGADORES) throw aviso_('La mesa está llena: caben ' + MAX_JUGADORES + '.');
+      if (!agregarBot_(st, false)) return false;
+      return;
     case 'menu':
       st.game = null; st.phase = 'LOBBY'; st.r = null; st.podio = null; st.rid++;
-      recargarJugadores_(st);
+      podar_(st);
       return;
     case 'podium':
       st.game = null; st.phase = 'PODIUM'; st.r = null; st.rid++;
       st.podio = { titulos: calcularTitulos_(st) };
       return;
     case 'reset':
-      recargarJugadores_(st);
+      podar_(st);
+      st.players = st.players.filter(function (p) { return !p.bot; });
       st.players.forEach(function (p) { p.puntos = 0; });
+      st.cartasUsadas = [];
       st.game = null; st.phase = 'LOBBY'; st.r = null; st.podio = null;
       st.ronda = 0; st.rid++; st.ultimoActor = null; st.paused = [];
       st.joined = []; // los celulares que sigan abiertos se vuelven a unir solos
       pendientes_.push(function () {
-        escribirPuntos_(st.players);
+        escribirJugadores_(st.players);
         hoja_('Historial').appendRow([new Date(), MARCA_PARTIDA, '', '']);
       });
       return;
@@ -374,6 +419,7 @@ function accionHost_(st, b) {
 }
 
 function accionJugador_(st, b, llegada) {
+  if (b.action === 'register') { registrar_(st, b); return; }
   const id = b.playerId;
   if (!st.players.some(function (p) { return p.id === id; })) {
     throw aviso_('Ese jugador ya no está en la lista.');
@@ -424,6 +470,53 @@ function accionJugador_(st, b, llegada) {
   revisarAvance_(st);
 }
 
+function claveNombre_(n) {
+  return String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ]/g, '');
+}
+
+/** Entra a la mesa con nombre y avatar propios, o cambia los que ya tenía. */
+function registrar_(st, b) {
+  const nombre = String(b.nombre || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  // Solo letras, números, espacios y . ' - (además evita fórmulas al guardar en la hoja).
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} .'-]*$/u.test(nombre) || !claveNombre_(nombre)) {
+    throw aviso_('Escribe un nombre con letras o números.');
+  }
+  if (nombre.length > LARGO_NOMBRE) throw aviso_('Ese nombre es muy largo. Máximo ' + LARGO_NOMBRE + ' letras.');
+  if (AVATARES.indexOf(b.avatar) < 0) throw aviso_('Elige un avatar.');
+
+  const cache = CacheService.getScriptCache();
+  const enMesa = function (p) { return st.joined.indexOf(p.id) >= 0; };
+  const mismo = st.players.filter(function (p) { return claveNombre_(p.nombre) === claveNombre_(nombre); })[0];
+  let yo = st.players.filter(function (p) { return p.id === b.playerId && !p.bot; })[0];
+
+  if (mismo && (!yo || mismo.id !== yo.id)) {
+    const ocupado = mismo.bot || (enMesa(mismo) && cache.get('VISTO_' + mismo.id));
+    if (ocupado) throw aviso_('Ya hay alguien que se llama ' + mismo.nombre + '. Usa otro nombre.');
+    if (!yo) yo = mismo; // vuelve desde otro celular: conserva sus puntos
+    else quitarJugador_(st, mismo.id);
+  }
+  const conAvatar = st.players.filter(function (p) {
+    return p.avatar === b.avatar && enMesa(p) && (!yo || p.id !== yo.id);
+  })[0];
+  if (conAvatar) throw aviso_('Ese avatar ya lo tiene ' + conAvatar.nombre + '. Elige otro.');
+
+  if (!yo) {
+    const personas = st.players.filter(function (p) { return !p.bot && enMesa(p); }).length;
+    if (personas >= MAX_JUGADORES) throw aviso_('La mesa está llena: caben ' + MAX_JUGADORES + ' personas.');
+    podar_(st);
+    yo = { id: 'j' + Utilities.getUuid().slice(0, 8), puntos: 0 };
+    st.players.push(yo);
+  }
+  yo.nombre = nombre;
+  yo.avatar = b.avatar;
+  yo.audio = 'nombre_' + claveNombre_(nombre) + '.mp3';
+  if (!enMesa(yo)) st.joined.push(yo.id);
+  b.playerId = yo.id;
+  marcarVisto_(yo.id);
+  const copia = st.players;
+  pendientes_.push(function () { escribirJugadores_(copia); });
+}
+
 function reaccionar_(b, ahora) {
   if (EMOJIS.indexOf(b.emoji) < 0) throw aviso_('Reacción no válida.');
   return conCandado_(function () {
@@ -445,12 +538,9 @@ function reaccionar_(b, ahora) {
 // ───────────────────────── Motor de rondas ─────────────────────────
 
 function iniciarRonda_(st) {
-  const jugadores = st.players.map(function (p) { return p.id; }).filter(function (id) {
-    return st.joined.indexOf(id) >= 0 && st.paused.indexOf(id) < 0;
-  });
-  if (jugadores.length < MIN_JUGADORES) {
-    throw aviso_('Hacen falta al menos ' + MIN_JUGADORES + ' jugadores conectados. Ahora hay ' + jugadores.length + '.');
-  }
+  ajustarMesa_(st);
+  const jugadores = activos_(st).filter(function (p) { return st.game !== 'mimica' || !p.bot; })
+    .map(function (p) { return p.id; });
   const r = { jugadores: jugadores, votos: {}, ts: {} };
 
   if (st.game === 'mas') {
@@ -461,10 +551,14 @@ function iniciarRonda_(st) {
     r.palabra = f.palabra;
     r.impostor = azar_(jugadores);
     r.vistos = [];
+    r.pista = f.pista || 'Escucha a los demás antes de hablar';
+    const primero = Math.floor(Math.random() * jugadores.length);
+    r.orden = jugadores.slice(primero).concat(jugadores.slice(0, primero));
+    r.pistas = pistasDeBots_(st, f, jugadores, r.impostor);
     reloj_(r, DURACION_MS.impostor);
   } else if (st.game === 'locas') {
     r.pregunta = tomar_('RespuestasLocas_Preguntas', 1, true)[0].pregunta;
-    r.manos = repartir_(jugadores);
+    r.manos = repartir_(st, jugadores);
     r.elegidas = {};
   } else if (st.game === 'mimica') {
     r.actor = siguienteActor_(st, jugadores);
@@ -483,6 +577,7 @@ function iniciarRonda_(st) {
   st.phase = FASE_INICIAL[st.game];
   st.rid++;
   st.ronda++;
+  if (st.game !== 'mimica') programarBots_(st);
 }
 
 function reloj_(r, ms) {
@@ -522,6 +617,7 @@ function revisarAvance_(st) {
 function avanzar_(st, motivo) {
   const r = st.r;
   if (!r) return;
+  r.bots = {};
   if (st.phase === 'ROLES') {
     r.endsAt = null; r.total = null;
     st.phase = 'VOTING';
@@ -540,6 +636,7 @@ function avanzar_(st, motivo) {
   } else if (st.phase !== 'REVEAL') {
     cerrarRonda_(st, motivo);
   }
+  if (st.phase === 'VOTING') programarBots_(st);
 }
 
 function cerrarRonda_(st, motivo) {
@@ -635,7 +732,7 @@ function cerrarRonda_(st, motivo) {
   ];
   const copia = st.players;
   pendientes_.push(function () {
-    escribirPuntos_(copia);
+    escribirJugadores_(copia);
     hoja_('Historial').appendRow(fila);
   });
 }
@@ -671,21 +768,148 @@ function siguienteActor_(st, jugadores) {
   return jugadores[0];
 }
 
-function repartir_(jugadores) {
-  const cartas = tabla_('RespuestasLocas_Cartas').filas
-    .map(function (f) { return f.respuesta; })
-    .filter(function (t, i, todas) { return t && todas.indexOf(t) === i; });
+function repartir_(st, jugadores) {
+  const cartas = tabla_('RespuestasLocas_Cartas').filas.filter(function (f, i, todas) {
+    return todas.findIndex(function (x) { return x.respuesta === f.respuesta; }) === i;
+  });
   if (cartas.length < CARTAS_POR_MANO) {
     throw aviso_('La pestaña RespuestasLocas_Cartas necesita al menos ' + CARTAS_POR_MANO + ' cartas distintas.');
   }
-  let mazo = mezclar_(cartas);
+  // Primero salen las cartas que no se han repartido esta noche.
+  let mazo = mezclar_(cartas.filter(function (f) { return st.cartasUsadas.indexOf(f._fila) < 0; }));
   const manos = {};
   jugadores.forEach(function (id) {
-    // Si el mazo se agota se vuelve a barajar; nunca se repite carta dentro de una mano.
-    if (mazo.length < CARTAS_POR_MANO) mazo = mezclar_(cartas);
-    manos[id] = mazo.splice(0, CARTAS_POR_MANO);
+    if (mazo.length < CARTAS_POR_MANO) {
+      st.cartasUsadas = mazo.map(function (f) { return f._fila; });
+      mazo = mazo.concat(mezclar_(cartas.filter(function (f) { return mazo.indexOf(f) < 0; })));
+    }
+    const mano = mazo.splice(0, CARTAS_POR_MANO);
+    st.cartasUsadas = st.cartasUsadas.concat(mano.map(function (f) { return f._fila; }));
+    manos[id] = mano.map(function (f) { return f.respuesta; });
   });
   return manos;
+}
+
+// ───────────────────────── Bots ─────────────────────────
+
+function esBot_(st, id) {
+  return st.players.some(function (p) { return p.id === id && p.bot; });
+}
+
+function activos_(st) {
+  return st.players.filter(function (p) {
+    return st.joined.indexOf(p.id) >= 0 && st.paused.indexOf(p.id) < 0;
+  });
+}
+
+function agregarBot_(st, auto) {
+  const libres = BOTS.filter(function (b) {
+    return !st.players.some(function (p) { return claveNombre_(p.nombre) === claveNombre_(b[0]); });
+  });
+  if (!libres.length) return false;
+  const b = azar_(libres);
+  const id = 'bot' + (BOTS.indexOf(b) + 1);
+  st.players.push({ id: id, nombre: b[0], avatar: b[1], audio: '', puntos: 0, bot: true, auto: !!auto });
+  st.joined.push(id);
+  return true;
+}
+
+function quitarJugador_(st, id) {
+  const fuera = function (x) { return x !== id; };
+  st.players = st.players.filter(function (p) { return p.id !== id; });
+  st.joined = st.joined.filter(fuera);
+  st.paused = st.paused.filter(fuera);
+}
+
+/** Completa la mesa con bots si hay menos de 3 jugadores y los retira cuando ya no hacen falta. */
+function ajustarMesa_(st) {
+  const humanos = activos_(st).filter(function (p) { return !p.bot; }).length;
+  if (!humanos) throw aviso_('Falta al menos una persona. Entren escaneando el código.');
+  if (st.game === 'mimica') {
+    if (humanos < 2) throw aviso_('Mímica necesita al menos 2 personas: una actúa y otra adivina.');
+    return;
+  }
+  const manuales = activos_(st).filter(function (p) { return p.bot && !p.auto; }).length;
+  if (humanos + manuales >= MIN_JUGADORES) {
+    st.players.filter(function (p) { return p.auto; }).forEach(function (p) { quitarJugador_(st, p.id); });
+  } else {
+    while (activos_(st).length < MESA_CON_BOTS && agregarBot_(st, true));
+  }
+  while (st.joined.length > MAX_JUGADORES) {
+    const bot = st.players.filter(function (p) { return p.bot; }).pop();
+    if (!bot) break;
+    quitarJugador_(st, bot.id);
+  }
+}
+
+/** Fija a qué hora responderá cada bot en la fase que empieza. */
+function programarBots_(st) {
+  const r = st.r;
+  r.bots = {};
+  const rango = {
+    VOTING: [2500, 9000], PICKING: [3000, 9000], ANSWERING: [5000, 17000]
+  }[st.phase];
+  esperados_(st).filter(function (id) { return esBot_(st, id); }).forEach(function (id) {
+    // En El Impostor dan su pista siguiendo el orden de la ronda.
+    const espera = st.phase === 'ROLES'
+      ? 9000 + r.orden.indexOf(id) * 6000
+      : rango[0] + Math.random() * (rango[1] - rango[0]);
+    r.bots[id] = Math.round(Date.now() + espera);
+  });
+}
+
+function botsListos_(st) {
+  const bots = st.r && st.r.bots;
+  return !!bots && Object.keys(bots).some(function (id) { return bots[id] <= Date.now(); });
+}
+
+function moverBots_(st) {
+  const r = st.r;
+  const listos = Object.keys(r.bots).filter(function (id) { return r.bots[id] <= Date.now(); });
+  listos.forEach(function (id) {
+    const hora = r.bots[id];
+    delete r.bots[id];
+    if (esperados_(st).indexOf(id) < 0) return;
+    const otros = r.jugadores.filter(function (x) { return x !== id; });
+    if (st.phase === 'ROLES') { r.vistos.push(id); return; }
+    if (st.phase === 'PICKING') { r.elegidas[id] = Math.floor(Math.random() * r.manos[id].length); return; }
+    if (st.game === 'mas') r.votos[id] = azar_(r.jugadores);
+    if (st.game === 'impostor') {
+      r.votos[id] = id !== r.impostor && Math.random() < BOT_ACIERTA_IMPOSTOR ? r.impostor : azar_(otros);
+    }
+    if (st.game === 'locas') {
+      const ajenas = r.subs.map(function (s, i) { return i; }).filter(function (i) { return r.subs[i].id !== id; });
+      r.votos[id] = azar_(ajenas);
+    }
+    if (st.game === 'trivia') {
+      const malas = ['A', 'B', 'C', 'D'].filter(function (l) { return l !== r.correcta; });
+      r.votos[id] = Math.random() < BOT_ACIERTA_TRIVIA ? r.correcta : azar_(malas);
+    }
+    r.ts[id] = hora;
+  });
+  revisarAvance_(st);
+}
+
+/** Pistas de los bots: los inocentes usan asociaciones de la palabra; el impostor improvisa con otra. */
+function pistasDeBots_(st, f, jugadores, impostor) {
+  const separar = function (t) {
+    return mezclar_(String(t || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; }));
+  };
+  const buenas = separar(f.asociaciones);
+  const pistas = {};
+  let n = 0;
+  jugadores.filter(function (id) { return esBot_(st, id); }).forEach(function (id) {
+    if (id === impostor) {
+      const parecidas = tabla_('Impostor').filas.filter(function (x) {
+        return x.categoria === f.categoria && x.palabra !== f.palabra && x.asociaciones;
+      });
+      const falsas = parecidas.length ? separar(azar_(parecidas).asociaciones) : [];
+      pistas[id] = falsas.filter(function (x) { return buenas.indexOf(x) < 0; })[0] || 'eso mismo';
+    } else {
+      pistas[id] = buenas.length ? buenas[n++ % buenas.length] : 'lo de siempre';
+    }
+  });
+  return pistas;
 }
 
 function calcularTitulos_(st) {
@@ -791,21 +1015,21 @@ function leerJugadores_() {
     });
 }
 
-function recargarJugadores_(st) {
-  st.players = leerJugadores_();
-  const ids = st.players.map(function (p) { return p.id; });
-  st.joined = st.joined.filter(function (id) { return ids.indexOf(id) >= 0; });
-  st.paused = st.paused.filter(function (id) { return ids.indexOf(id) >= 0; });
+/** Quita de la lista a quienes ya no están en la mesa y no tienen puntos que mostrar. */
+function podar_(st) {
+  st.players = st.players.filter(function (p) { return st.joined.indexOf(p.id) >= 0 || p.puntos > 0; });
 }
 
-function escribirPuntos_(players) {
+/** Reescribe la pestaña Jugadores con las personas de la partida (los bots no se guardan). */
+function escribirJugadores_(players) {
   const h = hoja_('Jugadores');
-  const t = tabla_('Jugadores');
-  const col = t.cab.indexOf('puntos') + 1;
-  t.filas.forEach(function (f) {
-    const p = players.filter(function (x) { return x.id === f.id; })[0];
-    if (p) h.getRange(f._fila, col).setValue(p.puntos);
+  if (h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, h.getLastColumn()).clearContent();
+  const filas = players.filter(function (p) { return !p.bot; }).map(function (p) {
+    return [p.id, p.nombre, p.avatar, p.audio, p.puntos];
   });
+  if (!filas.length) return;
+  h.getRange(2, 1, filas.length, 4).setNumberFormat('@');
+  h.getRange(2, 1, filas.length, 5).setValues(filas);
 }
 
 function leerFrases_() {
@@ -831,33 +1055,57 @@ function azar_(lista) {
 
 // ───────────────────────── Instalación ─────────────────────────
 
-/** Crea las 9 pestañas con datos de ejemplo. No toca las que ya existen. */
+/** Crea las pestañas que falten. No toca las que ya existen. */
 function setupSheet() {
-  const libro = SpreadsheetApp.getActiveSpreadsheet();
-  const defs = datosIniciales_();
-  const creadas = [];
-  Object.keys(defs).forEach(function (nombre) {
-    if (libro.getSheetByName(nombre)) return;
-    const cab = defs[nombre].cab;
-    const filas = defs[nombre].filas;
-    const h = libro.insertSheet(nombre, libro.getNumSheets());
-    h.getRange(1, 1, 1, cab.length).setValues([cab])
-      .setFontWeight('bold').setFontColor('#ffffff').setBackground('#1b2550');
-    h.setFrozenRows(1);
-    if (filas.length) {
-      cab.forEach(function (c, j) {
-        // Texto plano: evita que "1/2" se convierta en fecha.
-        if (c !== 'usada' && c !== 'puntos') h.getRange(2, j + 1, filas.length, 1).setNumberFormat('@');
-      });
-      h.getRange(2, 1, filas.length, cab.length).setValues(filas);
-      const col = cab.indexOf('usada');
-      if (col >= 0) h.getRange(2, col + 1, filas.length, 1).insertCheckboxes();
-    }
-    cab.forEach(function (c, j) { h.setColumnWidth(j + 1, defs[nombre].anchos[j]); });
-    creadas.push(nombre);
+  conCandado_(function () {
+    const props = PropertiesService.getScriptProperties();
+    const creadas = instalar_(false);
+    props.setProperty('CONTENIDO', VERSION_CONTENIDO);
+    console.log(creadas.length ? 'Pestañas creadas: ' + creadas.join(', ') : 'Todas las pestañas ya existían.');
   });
   limpiarEstado();
-  console.log(creadas.length ? 'Pestañas creadas: ' + creadas.join(', ') : 'Todas las pestañas ya existían.');
+}
+
+/**
+ * Escribe las pestañas con el banco de Contenido.gs.
+ * Con reemplazar = true renueva el contenido de los juegos y vacía Jugadores; Historial se conserva.
+ */
+function instalar_(reemplazar) {
+  const libro = SpreadsheetApp.getActiveSpreadsheet();
+  const defs = datosIniciales_();
+  const hechas = [];
+  Object.keys(defs).forEach(function (nombre) {
+    let h = libro.getSheetByName(nombre);
+    if (h && (!reemplazar || nombre === 'Historial')) return;
+    if (h) {
+      h.getRange(1, 1, Math.max(1, h.getLastRow()), Math.max(1, h.getLastColumn())).clearDataValidations();
+      h.clear();
+    } else {
+      h = libro.insertSheet(nombre, libro.getNumSheets());
+    }
+    escribirPestana_(h, defs[nombre]);
+    hechas.push(nombre);
+  });
+  SpreadsheetApp.flush();
+  return hechas;
+}
+
+function escribirPestana_(h, def) {
+  const cab = def.cab;
+  const filas = def.filas;
+  h.getRange(1, 1, 1, cab.length).setValues([cab])
+    .setFontWeight('bold').setFontColor('#ffffff').setBackground('#1b2550');
+  h.setFrozenRows(1);
+  if (filas.length) {
+    cab.forEach(function (c, j) {
+      // Texto plano: evita que "1/2" se convierta en fecha.
+      if (c !== 'usada' && c !== 'puntos') h.getRange(2, j + 1, filas.length, 1).setNumberFormat('@');
+    });
+    h.getRange(2, 1, filas.length, cab.length).setValues(filas);
+    const col = cab.indexOf('usada');
+    if (col >= 0) h.getRange(2, col + 1, filas.length, 1).insertCheckboxes();
+  }
+  cab.forEach(function (c, j) { h.setColumnWidth(j + 1, def.anchos[j]); });
 }
 
 /** Borra solo la partida en vivo (no la hoja). Útil si algo quedara atorado. */
@@ -875,189 +1123,34 @@ function datosIniciales_() {
   const conId = function (prefijo, filas) {
     return filas.map(function (f, i) { return [prefijo + (i + 1)].concat(f, false); });
   };
+  /** { categoría: ['a|b', ...] } -> [[categoría, 'a', 'b'], ...] */
+  const porCategoria = function (banco) {
+    return Object.keys(banco).reduce(function (todas, cat) {
+      return todas.concat(banco[cat].map(function (l) { return [cat].concat(l.split('|')); }));
+    }, []);
+  };
   return {
-    Jugadores: {
-      cab: ['id', 'nombre', 'avatar', 'audio_nombre', 'puntos'], anchos: [60, 160, 80, 160, 80],
-      filas: [
-        ['p1', 'Jugador 1', '🦊', 'nombre_p1.mp3', 0],
-        ['p2', 'Jugador 2', '🐙', 'nombre_p2.mp3', 0],
-        ['p3', 'Jugador 3', '🦉', 'nombre_p3.mp3', 0],
-        ['p4', 'Jugador 4', '🐸', 'nombre_p4.mp3', 0]
-      ]
-    },
-    MasProbable: {
-      cab: ['id', 'pregunta', 'usada'], anchos: [60, 620, 80],
-      filas: conId('m', [
-        'llegue tarde a su propia boda y culpe al tráfico',
-        'diga "ya voy saliendo" mientras sigue en la cama',
-        'se haga pasar por experto en un tema que buscó hace cinco minutos',
-        'sobreviva a un apocalipsis solo por pura suerte',
-        'termine siendo famoso por un video vergonzoso',
-        'conteste un mensaje tres semanas después como si nada',
-        'gaste todo su sueldo en algo que usará una sola vez',
-        'se pierda usando el GPS',
-        'adopte a un animal callejero sin consultarle a nadie',
-        'llore con un comercial de televisión',
-        'arruine una sorpresa por no saber guardar secretos',
-        'discuta con un asistente virtual y pierda',
-        'renuncie a su trabajo para abrir una cafetería',
-        'se quede dormido en el cine después de elegir la película',
-        'lea el chat de grupo completo y no conteste nada',
-        'invente una excusa tan buena que todos se la crean',
-        'pida "solo una probada" y se acabe tu plato',
-        'mande un audio de siete minutos para decir que sí',
-        'se una a una secta porque daban comida gratis',
-        'vuelva con su ex y lo anuncie como una gran noticia'
-      ].map(function (x) { return [x]; }))
-    },
+    Jugadores: { cab: ['id', 'nombre', 'avatar', 'audio_nombre', 'puntos'], anchos: [90, 160, 80, 200, 80], filas: [] },
+    MasProbable: { cab: ['id', 'pregunta', 'usada'], anchos: [60, 620, 80], filas: conId('m', BANCO_MAS) },
     Impostor: {
-      cab: ['id', 'categoria', 'palabra', 'usada'], anchos: [60, 200, 240, 80],
-      filas: conId('i', [
-        ['Lugares', 'Aeropuerto'], ['Lugares', 'Gimnasio'], ['Lugares', 'Sala de espera'],
-        ['Lugares', 'Karaoke'], ['Comida', 'Sushi'], ['Comida', 'Aguacate'],
-        ['Comida', 'Pizza con piña'], ['Objetos', 'Paraguas'], ['Objetos', 'Control remoto'],
-        ['Objetos', 'Maleta'], ['Objetos', 'Espejo'], ['Animales', 'Pingüino'],
-        ['Animales', 'Mapache'], ['Animales', 'Pulpo'], ['Profesiones', 'Dentista'],
-        ['Profesiones', 'Piloto'], ['Profesiones', 'Detective'], ['Situaciones', 'Primera cita'],
-        ['Situaciones', 'Mudanza'], ['Situaciones', 'Entrevista de trabajo']
-      ])
+      cab: ['id', 'categoria', 'palabra', 'pista', 'asociaciones', 'usada'], anchos: [60, 170, 200, 400, 400, 80],
+      filas: conId('i', porCategoria(BANCO_IMPOSTOR))
     },
-    RespuestasLocas_Preguntas: {
-      cab: ['id', 'pregunta', 'usada'], anchos: [60, 620, 80],
-      filas: conId('q', [
-        'Me despidieron el primer día por culpa de una sola cosa: ____.',
-        'El secreto de un matrimonio feliz es ____.',
-        'Abrí el refrigerador a las tres de la mañana y encontré ____.',
-        'Mi terapeuta renunció cuando le mencioné ____.',
-        'El nuevo deporte olímpico consiste en esquivar ____.',
-        'Lo que nadie se atreve a decir en las reuniones familiares: ____.',
-        'La aerolínea perdió mi maleta y a cambio me entregó ____.',
-        'En mi testamento les dejo ____.',
-        'La clave de mi éxito fue combinar disciplina con ____.',
-        'El plan era perfecto hasta que apareció en escena ____.',
-        'Mi perfil de citas solo dice: "Busco ____".',
-        'El museo cerró su sala principal para exhibir ____.',
-        'Los científicos por fin lograron explicar ____.',
-        'Mi vecino toca la puerta a medianoche para pedirme ____.',
-        'La película ganó el Óscar gracias a su escena con ____.',
-        'Para calmar los nervios, imagino ____.',
-        'El menú degustación cierra con ____.',
-        'Lo primero que rescataría de un incendio es ____.',
-        'El profeta lo advirtió: el fin llegará con ____.',
-        'Hoy en las noticias: la policía decomisó ____.'
-      ].map(function (x) { return [x]; }))
-    },
+    RespuestasLocas_Preguntas: { cab: ['id', 'pregunta', 'usada'], anchos: [60, 620, 80], filas: conId('q', BANCO_LOCAS_PREGUNTAS) },
     RespuestasLocas_Cartas: {
       cab: ['id', 'respuesta'], anchos: [60, 520],
-      filas: [
-        'un audio de once minutos sin ningún punto', 'la suegra con acceso a internet',
-        'una deuda emocional a doce meses sin intereses', 'tres mapaches con un plan de negocios',
-        'el ex que "solo quería saludar"', 'un taller de liderazgo en domingo',
-        'media pizza fría y ninguna explicación', 'un silencio incómodo en el elevador',
-        'mi dignidad, usada pero en buen estado', 'un tío hablando de criptomonedas',
-        'una silla llena de ropa ni limpia ni sucia', 'el grupo de WhatsApp de los vecinos',
-        'un curso de respiración que me dejó sin aire', 'la contraseña del wifi escrita en latín',
-        'un gato que claramente me juzga', 'una reunión que pudo ser un correo',
-        'el último trozo de pastel, con nombre ajeno', 'una planta de plástico que igual se murió',
-        'un karaoke sin control de volumen', 'cuarenta y siete pestañas abiertas',
-        'una disculpa redactada por un abogado', 'la foto del pasaporte ampliada a tamaño real',
-        'un abrazo que duró demasiado', 'dos horas buscando los lentes que traía puestos',
-        'un influencer sin señal', 'la dieta que empieza el lunes',
-        'un mariachi en el momento equivocado', 'una hoja de cálculo con mis arrepentimientos',
-        'el perro del vecino con abogado propio', 'un cupón vencido y mucha actitud',
-        'una galleta de la fortuna pasivo-agresiva', 'mi yo de hace diez años pidiendo explicaciones',
-        'un GPS con problemas de confianza', 'el discurso de un padrino con seis copas encima',
-        'una llamada de número desconocido', 'un sombrero ridículo usado con total seguridad',
-        'cero ahorros y un dron', 'la risa nerviosa de un cirujano',
-        'un pato sorprendentemente bien vestido', 'un correo enviado a "todos" por error',
-        'una siesta de cuatro horas en horario laboral', 'el historial de búsqueda de un amigo cercano',
-        'un tatuaje con falta de ortografía', 'una bolsa llena de otras bolsas',
-        'un fantasma que paga renta', 'el manual que nadie leyó',
-        'un consejo no solicitado', 'una coreografía ensayada en secreto',
-        'cinco kilos de aguacate y un notario', 'un robot aspirador con ansiedad',
-        'la cuenta dividida entre los que no pidieron nada', 'un "tenemos que hablar" sin contexto',
-        'un doctorado en procrastinación', 'el calcetín que nunca regresó',
-        'una cabra con diploma', 'un domingo entero viendo reseñas de licuadoras',
-        'el karma, pero con recargos', 'una caja misteriosa que hace ruido',
-        'un aplauso lento y sarcástico', 'la versión extendida de una anécdota aburrida'
-      ].map(function (t, i) { return ['c' + (i + 1), t]; })
+      filas: BANCO_LOCAS_CARTAS.map(function (c, i) { return ['c' + (i + 1), c]; })
     },
-    Mimica: {
-      cab: ['id', 'categoria', 'palabra', 'usada'], anchos: [60, 180, 340, 80],
-      filas: conId('w', [
-        ['Acción', 'Armar un mueble sin instrucciones'], ['Acción', 'Hacer fila en el banco'],
-        ['Acción', 'Estacionarse en reversa'], ['Acción', 'Cambiar un pañal'],
-        ['Acción', 'Tomarse una selfie'], ['Acción', 'Buscar señal de celular'],
-        ['Acción', 'Doblar una sábana ajustable'], ['Acción', 'Matar un mosquito'],
-        ['Acción', 'Caminar sobre hielo'], ['Acción', 'Pelar una cebolla'],
-        ['Personaje', 'Árbitro de fútbol'], ['Personaje', 'Director de orquesta'],
-        ['Personaje', 'Vampiro'], ['Personaje', 'Astronauta'],
-        ['Personaje', 'Mesero con demasiados platos'], ['Personaje', 'Estatua viviente'],
-        ['Animal', 'Canguro'], ['Animal', 'Flamenco'], ['Animal', 'Cangrejo'], ['Animal', 'Perezoso'],
-        ['Objeto', 'Licuadora'], ['Objeto', 'Puerta giratoria'], ['Objeto', 'Lavadora'],
-        ['Objeto', 'Semáforo'], ['Película', 'Titanic'], ['Película', 'King Kong'],
-        ['Película', 'Rocky'], ['Película', 'Tiburón'],
-        ['Situación', 'Primera clase de yoga'], ['Situación', 'Resaca'],
-        ['Situación', 'Montaña rusa'], ['Situación', 'Ascensor descompuesto'],
-        ['Situación', 'Comer algo muy picante'], ['Situación', 'Despertar tarde para el trabajo'],
-        ['Deporte', 'Esgrima'], ['Deporte', 'Boliche']
-      ])
-    },
+    Mimica: { cab: ['id', 'categoria', 'palabra', 'usada'], anchos: [60, 180, 340, 80], filas: conId('w', porCategoria(BANCO_MIMICA)) },
     Trivia: {
       cab: ['id', 'categoria', 'pregunta', 'opcion_a', 'opcion_b', 'opcion_c', 'opcion_d', 'correcta', 'usada'],
       anchos: [60, 140, 460, 160, 160, 160, 160, 80, 80],
-      filas: conId('t', [
-        ['Geografía', '¿Cuál es la capital de Australia?', 'Sídney', 'Canberra', 'Melbourne', 'Perth', 'B'],
-        ['Geografía', '¿En qué país está el desierto de Atacama?', 'Perú', 'Argentina', 'Chile', 'Bolivia', 'C'],
-        ['Geografía', '¿Cuál es el océano más grande?', 'Atlántico', 'Índico', 'Ártico', 'Pacífico', 'D'],
-        ['Ciencia', '¿Cuál es el planeta más grande del sistema solar?', 'Júpiter', 'Saturno', 'Neptuno', 'Urano', 'A'],
-        ['Ciencia', '¿Qué símbolo químico corresponde al oro?', 'Or', 'Ag', 'Au', 'Go', 'C'],
-        ['Ciencia', '¿Cuántos huesos tiene un adulto promedio?', '186', '206', '226', '246', 'B'],
-        ['Ciencia', '¿Qué gas absorben las plantas para la fotosíntesis?', 'Oxígeno', 'Nitrógeno', 'Hidrógeno', 'Dióxido de carbono', 'D'],
-        ['Historia', '¿En qué año cayó el Muro de Berlín?', '1989', '1991', '1985', '1979', 'A'],
-        ['Historia', '¿Qué civilización construyó Machu Picchu?', 'Maya', 'Azteca', 'Inca', 'Olmeca', 'C'],
-        ['Historia', '¿En qué año llegó el ser humano a la Luna?', '1965', '1969', '1972', '1959', 'B'],
-        ['Arte', '¿Quién pintó "La noche estrellada"?', 'Claude Monet', 'Pablo Picasso', 'Salvador Dalí', 'Vincent van Gogh', 'D'],
-        ['Literatura', '¿Quién escribió "Cien años de soledad"?', 'Gabriel García Márquez', 'Mario Vargas Llosa', 'Julio Cortázar', 'Isabel Allende', 'A'],
-        ['Literatura', '¿Qué detective vive en el 221B de Baker Street?', 'Hércules Poirot', 'Sherlock Holmes', 'Philip Marlowe', 'Auguste Dupin', 'B'],
-        ['Cine', '¿Quién dirigió "Parque Jurásico"?', 'James Cameron', 'George Lucas', 'Steven Spielberg', 'Ridley Scott', 'C'],
-        ['Música', '¿Cuántas teclas tiene un piano estándar?', '66', '76', '96', '88', 'D'],
-        ['Música', '¿De qué ciudad inglesa eran los Beatles?', 'Liverpool', 'Mánchester', 'Londres', 'Birmingham', 'A'],
-        ['Deportes', '¿Cada cuántos años se juega la Copa Mundial de fútbol?', '2', '4', '5', '6', 'B'],
-        ['Animales', '¿Cuántos corazones tiene un pulpo?', '1', '2', '3', '8', 'C'],
-        ['Animales', '¿Cuál es el animal terrestre más rápido?', 'León', 'Antílope', 'Caballo', 'Guepardo', 'D'],
-        ['Gastronomía', '¿Cuál es el ingrediente principal del hummus?', 'Garbanzo', 'Lenteja', 'Berenjena', 'Haba', 'A']
-      ])
+      filas: conId('t', porCategoria(BANCO_TRIVIA).map(function (f) {
+        const opciones = mezclar_(f.slice(2));
+        return [f[0], f[1]].concat(opciones, 'ABCD'.charAt(opciones.indexOf(f[2])));
+      }))
     },
-    Frases_Host: {
-      cab: ['evento', 'texto'], anchos: [180, 620],
-      filas: [
-        ['lobby', 'Escaneen el código. Es la parte fácil.'],
-        ['lobby', 'Los estoy esperando. Sin presión, pero los estoy esperando.'],
-        ['esperando_uno', 'Todos viendo a {pendiente} ahorita mismo.'],
-        ['esperando_uno', '{pendiente}, tampoco estás firmando un contrato. Dale clic.'],
-        ['esperando_varios', 'Piensen lo que quieran. Al final igual se van a arrepentir.'],
-        ['victoria_ronda', 'Ronda para {ganador}. +{puntos} pts.'],
-        ['victoria_ronda', '{ganador} suma puntos mientras {ultimo} sigue viendo de lejos.'],
-        ['victoria_ronda', 'Se la llevó {ganador}. Sin sorpresas.'],
-        ['victoria_varios', 'Ronda para {ganador}. +{puntos} pts.'],
-        ['victoria_varios', 'Puntos para {ganador}. Qué conveniente ponerse de acuerdo.'],
-        ['impostor_inicio', 'Alguien aquí no tiene idea de qué están hablando. Bueno, más de lo normal.'],
-        ['impostor_voto', 'Acusen con confianza. Las disculpas son después.'],
-        ['impostor_atrapado', '{impostor} no duró ni dos minutos mintiendo.'],
-        ['impostor_gana', '{impostor} les vendió humo y todos lo compraron. +250 pts.'],
-        ['empate', 'Empate. Qué indecisos.'],
-        ['sin_votos', 'Nadie votó. Un éxito rotundo de participación.'],
-        ['locas_voto', 'Elijan la mejor. O la menos preocupante.'],
-        ['mimica_inicio', 'Le toca a {actor}. 60 segundos, cero excusas.'],
-        ['mimica_fin', '{actor} logró {total}. Lo importante es que lo intentó.'],
-        ['trivia_fail', 'Cero aciertos. Qué silencio tan incómodo.'],
-        ['cambio_lider', '{lider} toma el primer lugar. Disfrútalo mientras dure.'],
-        ['podio', 'La noche es de {ganador}. Los demás hicieron acto de presencia.']
-      ]
-    },
-    Historial: {
-      cab: ['timestamp', 'juego', 'ganador_id', 'detalle'], anchos: [160, 160, 120, 620], filas: []
-    }
+    Frases_Host: { cab: ['evento', 'texto'], anchos: [180, 620], filas: BANCO_FRASES },
+    Historial: { cab: ['timestamp', 'juego', 'ganador_id', 'detalle'], anchos: [160, 160, 120, 620], filas: [] }
   };
 }

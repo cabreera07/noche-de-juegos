@@ -7,7 +7,7 @@
     mas: { nombre: '¿Quién es más probable que...?', corto: 'Más probable', icono: '👉', nota: 'Voten en secreto por alguien de la mesa', intro: 'intro_mas_probable.mp3' },
     impostor: { nombre: 'El Impostor', corto: 'El Impostor', icono: '🎭', nota: 'Todos saben la palabra menos uno', intro: 'intro_impostor.mp3' },
     locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Completen la frase con su peor carta', intro: 'intro_respuestas_locas.mp3' },
-    mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar', intro: 'intro_mimica.mp3' },
+    mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas', intro: 'intro_mimica.mp3' },
     trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj', intro: 'intro_trivia.mp3' }
   };
 
@@ -101,7 +101,7 @@
     let activo = false;
 
     function aplicar(datos) {
-      if (!datos || !datos.ok || !datos.v || datos.v < version) return;
+      if (!activo || !datos || !datos.ok || !datos.v || datos.v < version) return;
       version = datos.v;
       alCambiar(datos);
     }
@@ -159,8 +159,10 @@
 
   // ── Navegación entre vistas ──
   function ir(vista) {
-    history.replaceState(null, '', vista ? `#${vista}` : location.pathname + location.search);
-    location.reload();
+    // En el modo de una sola pantalla, esta página vive dentro de un marco.
+    const w = window.parent !== window ? window.parent : window;
+    w.history.replaceState(null, '', vista ? `#${vista}` : w.location.pathname + w.location.search);
+    w.location.reload();
   }
 
   function arrancar() {
@@ -176,6 +178,11 @@
     const vista = location.hash.slice(1);
     if (configurado && vista === 'pantalla') { $('#host').hidden = false; window.NDJ.host.iniciar(); return; }
     if (configurado && vista === 'jugador') { $('#player').hidden = false; window.NDJ.player.iniciar(); return; }
+    if (configurado && vista === 'solo') {
+      document.body.className = 'solo';
+      document.body.innerHTML = '<iframe src="?v=p#pantalla" title="Pantalla principal" allow="autoplay; screen-wake-lock"></iframe><iframe src="?v=j#jugador" title="Tu celular"></iframe>';
+      return;
+    }
     $('#entrada').hidden = false;
     if (!configurado) {
       const a = $('#entrada-aviso');

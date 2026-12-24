@@ -14,6 +14,7 @@
   let suspenso = false;      // mientras dura el redoble no se adelantan los puntos
   let puntosVistos = null;
   let ultimoJuego = null;
+  let juegoAnterior = '';
   let mostrado = false;      // el show ya empezó (audio desbloqueado)
   let ocupado = false;
   let ultimoSegundo = null;
@@ -110,7 +111,10 @@
     if (S.phase === 'REVEAL') html += b('next', 'Siguiente ronda', 'btn-principal');
     else if (etiqueta) html += b('advance', etiqueta, 'btn-principal');
     if (S.phase !== 'LOBBY') html += b('menu', S.phase === 'PODIUM' ? 'Volver a los juegos' : 'Cambiar de juego');
-    if (S.phase === 'LOBBY') html += b('recargar', 'Actualizar jugadores');
+    if (S.phase === 'LOBBY') {
+      html += b('bot', '🤖 Agregar bot');
+      if (S.players.some((p) => p.bot)) html += b('quitarbot', 'Quitar bot');
+    }
     if (S.phase !== 'PODIUM') html += b('podium', 'Ir al podio');
     html += b('reset', 'Reiniciar partida', 'btn-texto');
     const c = $('#controles');
@@ -135,6 +139,12 @@
     return ids.length ? `<div class="premios">${ids.map((id) => ficha(id, ` <em>+${puntos[id]}</em>`)).join('')}</div>` : '';
   }
 
+  /** Orden para hablar; la pista de cada bot aparece cuando le toca. */
+  function turnos(r) {
+    return `<ol class="turnos">${r.orden.map((id) => `<li style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b><span>${esc(jugador(id).nombre)}</span>
+      ${r.pistas[id] ? `<q>${esc(r.pistas[id])}</q>` : ''}</li>`).join('')}</ol>`;
+  }
+
   const ESCENAS = {
     mas(r) {
       const frase = `¿Quién es más probable que ${esc(r.pregunta)}?`;
@@ -143,9 +153,9 @@
         ${r.res.top.length ? premios(r.res.puntos) : '<p class="pista">Nadie votó esta vez.</p>'}`;
     },
     impostor(r) {
-      if (S.phase === 'ROLES') return `${cabecera()}<p class="pista">La categoría es</p><h2 class="frase gigante">${esc(r.categoria)}</h2>${reloj()}
-        <p class="pista">Miren su celular, digan pistas por turnos y no regalen la palabra.</p>`;
-      if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase gigante">¿Quién es el impostor?</h2><p class="pista">Acusen desde su celular.</p>`;
+      if (S.phase === 'ROLES') return `${cabecera(r)}<h2 class="frase">Empieza ${esc(jugador(r.orden[0]).nombre)}</h2>${turnos(r)}${reloj()}
+        <p class="pista">Miren su rol en el celular. En este orden, cada quien dice una pista corta.</p>`;
+      if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase gigante">¿Quién es el impostor?</h2>${Object.keys(r.pistas).length ? turnos(r) : ''}<p class="pista">Acusen desde su celular.</p>`;
       const x = r.res;
       const titulo = x.anulada ? 'Nadie votó' : x.expulsado ? `Acusaron a ${esc(jugador(x.expulsado).nombre)}` : 'Hubo empate';
       const veredicto = x.anulada ? 'Ronda sin puntos' : x.atrapado ? '¡Era el impostor!' : x.expulsado ? 'Y era inocente' : 'El impostor se escapa';
@@ -199,15 +209,20 @@
     }
   }
 
+  const personas = () => S.players.filter((p) => p.joined && !p.bot && !p.paused).length;
+  const minimo = (juego) => (juego === 'mimica' ? 2 : 1);
+
   function escenaLobby() {
-    const dentro = S.players.filter((p) => p.joined);
-    const faltan = Math.max(0, 3 - dentro.filter((p) => !p.paused).length);
+    const n = personas();
+    const titulo = n ? 'Elijan un juego' : 'Falta alguien para empezar';
+    const nota = n ? (n < 3 ? 'Si son menos de 3, los bots completan la mesa.' : '') : 'Entra desde tu celular con el código.';
     return `<div class="lobby">
       <div class="lobby-qr"><div class="qr">${qr()}</div>
         <h2>Escaneen para entrar</h2><p class="enlace">${esc(enlaceJugador().replace(/^https?:\/\//, '').replace('#jugador', ''))}</p></div>
-      <div class="lobby-juegos"><h2>${faltan ? `${faltan === 1 ? 'Falta 1 jugador' : `Faltan ${faltan} jugadores`} para empezar` : 'Elijan un juego'}</h2>
-        ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${faltan ? 'disabled' : ''}>
+      <div class="lobby-juegos"><h2>${titulo}</h2>${nota ? `<p class="lobby-nota">${nota}</p>` : ''}
+        ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${n < minimo(k) ? 'disabled' : ''}>
           <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].nombre)}</strong><small>${esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
+        <button class="btn btn-borde btn-chico" data-sorpresa ${n ? '' : 'disabled'}>🎲 Que decida la suerte</button>
       </div></div>`;
   }
 
@@ -231,7 +246,7 @@
   function pintarEscenario() {
     const base = S.r ? Object.assign({}, S.r, { respondieron: 0, esperados: 0, aciertos: 0 }) : null;
     const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio,
-      S.phase === 'LOBBY' || S.phase === 'PODIUM' ? S.players.map((p) => [p.id, p.nombre, p.avatar, p.joined, p.paused, p.puntos]) : 0]);
+      S.phase === 'LOBBY' || S.phase === 'PODIUM' ? S.players.map((p) => [p.id, p.nombre, p.avatar, p.joined, p.paused, p.puntos, p.bot]) : 0]);
     if (nueva !== firma) {
       firma = nueva;
       const e = $('#escenario');
@@ -284,6 +299,7 @@
       if (u && o.length > 1 && !g.includes(u.id) && u.puntos < o[0].puntos) v.ultimo = u.nombre;
       if (r.res.impostor) v.impostor = jugador(r.res.impostor).nombre;
     }
+    if (r && r.orden) v.empieza = jugador(r.orden[0]).nombre;
     if (r && r.actor) v.actor = jugador(r.actor).nombre;
     return v;
   }
@@ -300,7 +316,7 @@
       if (ultimoJuego !== S.game) audio.playVoiceSequence([JUEGOS[S.game].intro]);
       ultimoJuego = S.game;
     }
-    if (S.game === 'impostor') narrar(S.phase === 'ROLES' ? 'impostor_inicio' : 'impostor_voto');
+    if (S.game === 'impostor') narrar(S.phase === 'ROLES' ? 'impostor_inicio' : 'impostor_voto', vars(r));
     else if (S.game === 'locas' && S.phase === 'VOTING') narrar('locas_voto');
     else if (S.game === 'mimica') narrar('mimica_inicio', vars(r));
     else narrar('esperando_varios');
@@ -506,7 +522,12 @@
   function alTocar(e) {
     const el = e.target.closest('button');
     if (!el || !S) return;
-    if (el.dataset.juego) enviar('start', { game: el.dataset.juego });
+    if (el.dataset.juego) { juegoAnterior = el.dataset.juego; enviar('start', { game: juegoAnterior }); }
+    else if ('sorpresa' in el.dataset) {
+      const posibles = Object.keys(JUEGOS).filter((k) => k !== juegoAnterior && personas() >= minimo(k));
+      juegoAnterior = posibles[Math.floor(Math.random() * posibles.length)];
+      enviar('start', { game: juegoAnterior });
+    }
     else if (el.dataset.actor) enviar('setActor', { actor: el.dataset.actor });
     else if (el.classList.contains('atril')) enviar('toggle', { target: el.dataset.id });
     else if (el.dataset.accion) {
@@ -519,7 +540,8 @@
         return;
       }
       confirmar = { accion: '', hasta: 0 };
-      enviar(a === 'recargar' ? 'menu' : a);
+      if (a === 'quitarbot') enviar('bot', { quitar: true });
+      else enviar(a);
     }
   }
 

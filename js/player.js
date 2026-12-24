@@ -18,47 +18,89 @@
   let uniendo = false;
   let ultimaReaccion = 0;
 
-  function leerGuardado() { try { return localStorage.getItem(CLAVE); } catch (e) { return null; } }
-  function guardar(id) { try { if (id) localStorage.setItem(CLAVE, id); else localStorage.removeItem(CLAVE); } catch (e) { /* modo privado */ } }
+  function leerGuardado() { try { const g = JSON.parse(localStorage.getItem(CLAVE)); return g && g.nombre ? g : {}; } catch (e) { return {}; } }
+  function guardar(perfil) { try { localStorage.setItem(CLAVE, JSON.stringify(perfil)); } catch (e) { /* modo privado */ } }
 
   const clave = () => `${S.rid}:${S.phase}`;
   const jugador = (id) => S.players.find((p) => p.id === id) || { nombre: '¿?', avatar: '❔', puntos: 0 };
   const color = (id) => `var(--j${Math.max(0, S.players.findIndex((p) => p.id === id)) % 10})`;
   const mensaje = (icono, titulo, texto = '') => `<div class="mensaje"><span>${icono}</span><h2>${titulo}</h2>${texto ? `<p>${texto}</p>` : ''}</div>`;
 
-  // ── Elegir perfil ──
-  async function elegirPerfil() {
-    if (sync) sync.detener();
-    S = null; firma = ''; yo = null;
+  // ── Nombre y avatar ──
+  async function elegirPerfil(aviso = '') {
+    sync.detener();
+    S = null; firma = '';
     $('#reacciones').hidden = true;
     $('#player-barra').innerHTML = '';
-    $('#player-main').innerHTML = mensaje('⏳', 'Buscando jugadores');
+    $('#player-main').className = 'player-main';
+    $('#player-main').innerHTML = mensaje('⏳', 'Preparando tu lugar');
     try {
       const d = await api.get({ action: 'players' });
       if (!d.ok) throw new Error(d.error);
-      $('#player-main').innerHTML = `<h2 class="titulo-movil">¿Quién eres?</h2><div class="perfiles">${d.players.map((p, i) => `
-        <button class="perfil" data-perfil="${esc(p.id)}" style="--c:var(--j${i % 10})"><span>${esc(p.avatar)}</span><strong>${esc(p.nombre)}</strong>${p.ocupado ? '<small>Ya está en uso</small>' : ''}</button>`).join('')}</div>
+      const otros = d.ocupados.filter((p) => p.id !== yo.id);
+      const dueno = (a) => otros.find((p) => p.avatar === a);
+      const libres = d.avatares.filter((a) => !dueno(a));
+      const elegido = libres.includes(yo.avatar) ? yo.avatar : libres[Math.floor(Math.random() * libres.length)];
+      $('#player-main').innerHTML = `<form id="registro" class="registro" novalidate>
+        <label for="nombre">¿Cómo te llamas?</label>
+        <input id="nombre" name="nombre" maxlength="${d.largo}" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Tu nombre" value="${esc(yo.nombre || '')}">
+        <fieldset><legend>Elige tu avatar</legend><div class="avatares">${d.avatares.map((a) => `<label class="avatar" title="${dueno(a) ? `Lo tiene ${esc(dueno(a).nombre)}` : ''}">
+          <input type="radio" name="avatar" value="${a}" ${a === elegido ? 'checked' : ''} ${dueno(a) ? 'disabled' : ''}><span>${a}</span></label>`).join('')}
+          <button type="button" class="avatar" data-accion="azar" aria-label="Avatar al azar"><span>🎲</span></button></div></fieldset>
+        <p class="error" role="alert">${esc(aviso)}</p>
+        <button class="btn btn-principal btn-entrar">Entrar</button></form>
         <button class="btn-texto" data-ir="">Volver</button>`;
+      $('#registro').addEventListener('submit', enviarRegistro);
     } catch (e) {
-      const detalle = e instanceof TypeError || e.name !== 'Error' ? 'Revisa tu conexión a internet.' : esc(e.message);
-      $('#player-main').innerHTML = `${mensaje('📡', 'No cargó la lista', detalle)}<button class="btn btn-principal" data-accion="reintentar">Reintentar</button>`;
+      const detalle = e.name !== 'Error' ? 'Revisa tu conexión a internet.' : esc(e.message);
+      $('#player-main').innerHTML = `${mensaje('📡', 'No se pudo conectar', detalle)}<button class="btn btn-principal" data-accion="reintentar">Reintentar</button>`;
     }
   }
 
-  function entrar(id) {
-    yo = id;
-    guardar(id);
+  async function enviarRegistro(e) {
+    e.preventDefault();
+    const f = e.target;
+    const nombre = f.nombre.value.trim();
+    const error = $('.error', f);
+    if (!nombre) { error.textContent = 'Escribe tu nombre para entrar.'; f.nombre.focus(); return; }
+    const b = $('.btn-entrar', f);
+    b.disabled = true;
+    b.textContent = 'Entrando';
+    error.textContent = '';
+    try {
+      await registrar(nombre, f.avatar.value);
+    } catch (err) {
+      error.textContent = err.message;
+      b.disabled = false;
+      b.textContent = 'Entrar';
+    }
+  }
+
+  async function registrar(nombre, avatar) {
+    const d = await api.post({ role: 'player', action: 'register', playerId: yo.id, nombre, avatar });
+    yo = { id: d.yo.id, nombre, avatar };
+    guardar(yo);
     puntosVistos = null;
-    $('#player-main').innerHTML = mensaje('⏳', 'Entrando');
-    unirse();
+    firma = '';
     sync.iniciar();
+    sync.aplicar(d);
   }
 
   async function unirse() {
     if (uniendo) return;
     uniendo = true;
-    try { sync.aplicar(await api.post({ role: 'player', action: 'join', playerId: yo })); }
+    try { sync.aplicar(await api.post({ role: 'player', action: 'join', playerId: yo.id })); }
     catch (e) { toast(e.message); }
+    finally { uniendo = false; }
+  }
+
+  /** La mesa se vació (partida nueva): vuelve a entrar con el mismo nombre si sigue libre. */
+  async function reingresar() {
+    if (uniendo) return;
+    uniendo = true;
+    sync.detener();
+    try { await registrar(yo.nombre, yo.avatar); }
+    catch (e) { elegirPerfil(e.message); }
     finally { uniendo = false; }
   }
 
@@ -70,7 +112,7 @@
     if (navigator.vibrate) navigator.vibrate(30);
     pintar();
     try {
-      sync.aplicar(await api.post({ role: 'player', action: 'answer', playerId: yo, rid: S.rid, phase: S.phase, value: valor }));
+      sync.aplicar(await api.post({ role: 'player', action: 'answer', playerId: yo.id, rid: S.rid, phase: S.phase, value: valor }));
     } catch (e) {
       if (envio && envio.k === k) envio = null;
       toast(e.message);
@@ -88,7 +130,7 @@
     pintar();
     // En fila: el servidor espera los índices en orden.
     colaPalabras = colaPalabras
-      .then(() => api.post({ role: 'player', action: 'word', playerId: yo, rid, phase, idx, ok }))
+      .then(() => api.post({ role: 'player', action: 'word', playerId: yo.id, rid, phase, idx, ok }))
       .then((d) => sync.aplicar(d))
       .catch((e) => { toast(e.message); palabra.rid = 0; });
   }
@@ -98,13 +140,13 @@
   }
 
   async function reaccionar(b) {
-    if (Date.now() - ultimaReaccion < 2000 || !yo) return;
+    if (Date.now() - ultimaReaccion < 2000 || !S) return;
     ultimaReaccion = Date.now();
     const nav = $('#reacciones');
     nav.classList.add('enfriando');
     b.classList.remove('toca'); void b.offsetWidth; b.classList.add('toca');
     setTimeout(() => nav.classList.remove('enfriando'), 2000);
-    try { await api.post({ role: 'player', action: 'react', playerId: yo, emoji: b.dataset.emoji }, 1); }
+    try { await api.post({ role: 'player', action: 'react', playerId: yo.id, emoji: b.dataset.emoji }, 1); }
     catch (e) { /* una reacción perdida no merece un aviso */ }
   }
 
@@ -131,8 +173,8 @@
     const r = S.r;
     if (S.phase === 'LOBBY') return mensaje('🎉', 'Ya estás dentro', 'El anfitrión elige el juego en la pantalla principal.');
     if (S.phase === 'PODIUM') {
-      const lugar = S.players.filter((p) => p.puntos > jugador(yo).puntos).length + 1;
-      return mensaje(['🥇', '🥈', '🥉'][lugar - 1] || '🎈', `Quedaste en ${lugar}.º lugar`, `${jugador(yo).puntos} puntos.`);
+      const lugar = S.players.filter((p) => p.puntos > jugador(yo.id).puntos).length + 1;
+      return mensaje(['🥇', '🥈', '🥉'][lugar - 1] || '🎈', `Quedaste en ${lugar}.º lugar`, `${jugador(yo.id).puntos} puntos.`);
     }
     if (S.yo.paused && S.phase !== 'REVEAL') return mensaje('⏸️', 'Estás en pausa', 'Pide al anfitrión que toque tu nombre en el marcador.');
     if (!r) return mensaje('👀', 'Ronda en curso', 'Entras en la siguiente.');
@@ -148,10 +190,10 @@
     if (S.game === 'impostor') {
       if (S.phase === 'ROLES') return `<p class="pregunta-movil">Categoría: <b>${esc(r.categoria)}</b></p>
         <button class="rol" id="rol"><span class="rol-tapa"><b>🫣</b>Mantén presionado para ver tu rol</span>
-        <span class="rol-secreto ${r.esImpostor ? 'es-impostor' : ''}">${r.esImpostor ? '<strong>ERES EL IMPOSTOR</strong><small>Disimula. Nadie más lo sabe.</small>' : `<small>La palabra es</small><strong>${esc(r.palabra)}</strong>`}</span></button>
-        <p class="nota">Suelta para ocultarlo. Que nadie se asome.</p>`;
+        <span class="rol-secreto ${r.esImpostor ? 'es-impostor' : ''}">${r.esImpostor ? `<strong>ERES EL IMPOSTOR</strong><small>Tu pista:</small><em>${esc(r.pista)}</em>` : `<small>La palabra es</small><strong>${esc(r.palabra)}</strong>`}</span></button>
+        <p class="nota">${r.empieza === yo.id ? '<b>Tú empiezas.</b> Di una pista corta.' : `Empieza ${esc(jugador(r.empieza).nombre)}.`} Suelta para ocultar tu rol.</p>`;
       if (voto !== null) return espera(`Acusaste a ${esc(jugador(voto).nombre)}`);
-      return `<p class="pregunta-movil">¿Quién es el impostor?</p>${botonesJugadores(r.jugadores.filter((id) => id !== yo))}`;
+      return `<p class="pregunta-movil">¿Quién es el impostor?</p>${botonesJugadores(r.jugadores.filter((id) => id !== yo.id))}`;
     }
     if (S.game === 'locas') {
       if (S.phase === 'PICKING') {
@@ -182,10 +224,10 @@
   }
 
   function pintarBarra() {
-    const p = jugador(yo);
+    const p = jugador(yo.id);
     const oculto = S.phase === 'REVEAL' && Date.now() < reveladoEn.en;
     if (!oculto || puntosVistos === null) puntosVistos = oculto ? p.puntos - ((S.r && S.r.gane) || 0) : p.puntos;
-    const html = `<span class="ficha" style="--c:${color(yo)}"><b>${esc(p.avatar)}</b>${esc(p.nombre)}</span><strong>${puntosVistos}</strong>
+    const html = `<span class="ficha" style="--c:${color(yo.id)}"><b>${esc(p.avatar)}</b>${esc(p.nombre)}</span><strong>${puntosVistos}</strong>
       <button class="btn-texto" data-accion="cambiar">Cambiar</button><span class="conexion" data-estado="ok" role="status" aria-label="Conectado"></span>`;
     const b = $('#player-barra');
     if (b.dataset.html !== html || !b.innerHTML) { b.innerHTML = html; b.dataset.html = html; }
@@ -231,7 +273,7 @@
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   function registrarVisto() {
-    api.post({ role: 'player', action: 'answer', playerId: yo, rid: S.rid, phase: S.phase, value: 1 })
+    api.post({ role: 'player', action: 'answer', playerId: yo.id, rid: S.rid, phase: S.phase, value: 1 })
       .then((d) => sync.aplicar(d)).catch(() => {});
   }
 
@@ -245,8 +287,9 @@
   }
 
   function alCambiar(nuevo) {
+    if (nuevo.yo.id !== yo.id) return;
+    if (!nuevo.yo.existe) { reingresar(); return; }
     S = nuevo;
-    if (!S.yo.existe) { guardar(null); toast('Tu perfil ya no está en la lista. Elige otro.'); elegirPerfil(); return; }
     if (!S.yo.joined) unirse();
     const k = clave();
     if (S.phase === 'REVEAL' && reveladoEn.k !== k) {
@@ -265,15 +308,19 @@
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     if (b.dataset.emoji) { reaccionar(b); return; }
-    if (b.dataset.perfil) { entrar(b.dataset.perfil); return; }
-    if (b.dataset.accion === 'cambiar') { guardar(null); elegirPerfil(); return; }
+    if (b.dataset.accion === 'cambiar') { elegirPerfil(); return; }
+    if (b.dataset.accion === 'azar') {
+      const libres = $$('.avatar input:not(:disabled):not(:checked)');
+      if (libres.length) libres[Math.floor(Math.random() * libres.length)].checked = true;
+      return;
+    }
     if (b.dataset.accion === 'reintentar') { elegirPerfil(); return; }
     if (!S) return;
     if (b.dataset.valor !== undefined) responder('num' in b.dataset ? Number(b.dataset.valor) : b.dataset.valor);
     else if (b.dataset.palabra) marcarPalabra(b.dataset.palabra === 'si');
     else if (b.dataset.accion === 'listo') {
       b.disabled = true;
-      api.post({ role: 'player', action: 'ready', playerId: yo, rid: S.rid, phase: S.phase })
+      api.post({ role: 'player', action: 'ready', playerId: yo.id, rid: S.rid, phase: S.phase })
         .then((d) => sync.aplicar(d)).catch((err) => { b.disabled = false; toast(err.message); });
     }
   }
@@ -282,12 +329,14 @@
     $('#player').addEventListener('click', alTocar);
     document.addEventListener('pointerdown', () => window.NDJ.mantenerDespierto(), { once: true });
     sync = api.crearSync({
-      params: () => ({ action: 'state', role: 'player', playerId: yo }),
+      params: () => ({ action: 'state', role: 'player', playerId: yo.id }),
       alCambiar,
       alConectar: (ok, m) => window.NDJ.pintarConexion($('#player'), ok, m)
     });
     setInterval(relojes, 250);
-    if (yo) entrar(yo); else elegirPerfil();
+    if (!yo.id) { elegirPerfil(); return; }
+    $('#player-main').innerHTML = mensaje('⏳', 'Entrando');
+    sync.iniciar();
   }
 
   window.NDJ.player = { iniciar };

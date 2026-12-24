@@ -1,6 +1,6 @@
 # Noche de Juegos
 
-Cinco juegos de fiesta para 3 a 10 personas: una pantalla central (iPad, TV o laptop) y un celular por jugador. HTML, CSS y JavaScript puro en GitHub Pages, con Google Sheets y Apps Script como servidor.
+Cinco juegos de fiesta para 1 a 10 personas: una pantalla central (iPad, TV o laptop) y un celular por jugador. HTML, CSS y JavaScript puro en GitHub Pages, con Google Sheets y Apps Script como servidor.
 
 ## Qué ya está hecho en este proyecto
 
@@ -15,7 +15,7 @@ Sigue estos pasos completos solo si quieres montar otra copia.
 ### 1. Hoja y script
 
 1. Crea un archivo en [Google Sheets](https://sheets.new).
-2. Abre **Extensiones → Apps Script**, borra lo que haya y pega todo `apps-script/Code.gs`.
+2. Abre **Extensiones → Apps Script**, borra lo que haya y pega todo `apps-script/Code.gs`. Crea otro archivo de secuencia de comandos llamado `Contenido` y pega `apps-script/Contenido.gs`.
 3. Guarda.
 
 ### 2. Autorizar y crear las pestañas
@@ -40,13 +40,23 @@ Si después cambias `Code.gs`, usa **Implementar → Administrar implementacione
 
 El QR usa la dirección donde está abierta la página, así que no sirve si abres `index.html` directamente desde la carpeta.
 
-## Tus jugadores
+## Jugadores y bots
 
-Edita la pestaña `Jugadores`: nombre, emoji y archivo de voz. Para agregar personas añade filas (`p5`, `p6`... hasta 10) y toca **Actualizar jugadores** en el lobby.
+Cada persona escribe su nombre y elige uno de 11 avatares al entrar desde su celular. No se repiten nombres ni avatares en la mesa. Caben 10 personas.
 
-Al empezar otra noche, toca **Reiniciar partida**: pone los puntos en cero y saca a quienes ya no están. Los celulares abiertos vuelven a entrar solos.
+- **De 1 a 2 personas:** los bots completan la mesa solos y se retiran cuando llegan más personas. Con **Agregar bot** sumas más a mano.
+- **Una persona en computadora:** la portada ofrece jugar contra los bots con la pantalla y el celular lado a lado.
+- **Mímica** necesita 2 personas, porque alguien debe adivinar.
+- **Si alguien se desconecta:** toca su nombre en el marcador para ponerlo en pausa; tócalo otra vez para reincorporarlo. El botón amarillo siempre fuerza el avance.
+- **Otra noche:** toca **Reiniciar partida**. Pone los puntos en cero y saca a quienes ya no están; los celulares abiertos vuelven a entrar solos.
 
-Juegan quienes hayan entrado desde su celular. Si a alguien se le apaga el teléfono, toca su nombre en el marcador para ponerlo en pausa; tócalo otra vez para reincorporarlo. El botón amarillo siempre fuerza el avance de la fase.
+La pestaña `Jugadores` la llena la app; no hace falta editarla.
+
+## El Impostor
+
+Se sortea quién empieza y la pantalla muestra el orden para hablar. El impostor recibe una pista que orienta sin revelar la palabra. Los bots dan su pista por turnos en la pantalla: los inocentes con algo relacionado y el impostor improvisando.
+
+Para agregar palabras llena `categoria`, `palabra`, `pista` (lo que ve el impostor) y `asociaciones` (cinco palabras separadas por comas, para los bots).
 
 ## Audios (opcionales)
 
@@ -80,11 +90,11 @@ La app funciona sin ellos: los archivos que faltan se saltan en silencio. Los no
 | `comentario_3.mp3` | Mmm... interesante decisión. Muy interesante. |
 | `podio_final.mp3` | Se acabó el juego. Después de varias traiciones y respuestas bastante cuestionables, el primer lugar de la noche es para... |
 | `despedida.mp3` | Listo, se cierra el marcador. Buena partida... ya pueden volver a sus vidas normales. |
-| `nombre_p1.mp3`, `nombre_p2.mp3`... | Solo el nombre de cada jugador |
+| `nombre_ana.mp3`, `nombre_joseluis.mp3`... | Solo el nombre de cada jugador, en minúsculas, sin tildes ni espacios |
 
 ## Contenido propio
 
-Agrega, cambia o borra filas en cualquier pestaña. Cuando se acaban las preguntas sin usar, la columna `usada` se reinicia sola. En `Frases_Host` puedes poner varias frases por evento y se elige una al azar.
+La hoja incluye 106 preguntas de más probable, 120 palabras de impostor, 60 frases y 157 cartas de Respuestas Locas, 187 mímicas y 140 trivias. Agrega, cambia o borra filas en cualquiera de esas pestañas; `Contenido.gs` solo se usa en la instalación. Cuando se acaban las preguntas sin usar, la columna `usada` se reinicia sola. En `Frases_Host` puedes poner varias frases por evento y se elige una al azar.
 
 ## Si algo falla
 
