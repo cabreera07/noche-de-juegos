@@ -4,7 +4,7 @@
 
   const { JUEGOS, $, $$, esc, completar, toast, ahora, api } = window.NDJ;
   const CLAVE = 'ndj_jugador';
-  const RETRASO_RESULTADO = 4500; // deja que la pantalla principal revele primero
+  const RETRASO_RESULTADO = 5500; // deja que la pantalla principal revele primero
 
   let yo = leerGuardado();
   let S = null;

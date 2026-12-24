@@ -1,4 +1,4 @@
-// Música con ducking, cola de voces pregrabadas y efectos sintetizados.
+// Música con ducking, cola de voces pregrabadas y efectos (con respaldo sintetizado).
 // Todo pasa por Web Audio porque iPadOS no permite cambiar el volumen de un <audio>.
 (function () {
   'use strict';
@@ -6,7 +6,7 @@
   const CFG = window.CONFIG;
 
   let ctx = null;
-  let salida, busMusica, busVoz, busSfx, ruido;
+  let salida, busMusica, busVoz, busSfx, busEfectos, ruido;
   let musicaOn = true;
   let vocesOn = true;
   let pistaDeseada = null;
@@ -15,6 +15,7 @@
   let vozActual = null;
   let cola = Promise.resolve();
   let hablando = 0;
+  const GOLPE_REDOBLE = 2;     // segundos hasta el golpe final de redoble.mp3
   const buffers = new Map();   // ruta -> Promise<AudioBuffer|null>
 
   function desbloquear() {
@@ -28,6 +29,7 @@
       busMusica = bus(CFG.VOLUMEN_MUSICA);
       busVoz = bus(1);
       busSfx = bus(0.5);
+      busEfectos = bus(1);
       ruido = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const d = ruido.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -36,6 +38,7 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reanudar(); });
       document.addEventListener('pointerdown', reanudar);
     }
+    Object.values(EFECTOS).forEach((e) => e.archivos.forEach((a) => cargar(`audio/sfx/${a}.mp3`)));
     return ctx.resume().catch(() => {});
   }
 
@@ -66,6 +69,8 @@
     const v = !musicaOn ? 0 : hablando ? CFG.VOLUMEN_MUSICA_VOZ : CFG.VOLUMEN_MUSICA;
     busMusica.gain.cancelScheduledValues(ctx.currentTime);
     busMusica.gain.setTargetAtTime(v, ctx.currentTime, hablando ? 0.12 : 0.45);
+    // Los efectos también ceden un poco para que se entienda al narrador.
+    busEfectos.gain.setTargetAtTime(hablando ? 0.5 : 1, ctx.currentTime, 0.1);
   }
 
   async function musica(nombre) {
@@ -201,13 +206,51 @@
     }
   };
 
-  function sfx(nombre, arg) {
+  // Archivos de audio/sfx/ por efecto (con varias tomas se alternan) y su respaldo sintetizado.
+  const EFECTOS = {
+    tic: { archivos: ['tic_1', 'tic_2'], respaldo: 'tic' },
+    entra: { archivos: ['entra'], respaldo: 'pop' },
+    respuesta: { archivos: ['respuesta'], respaldo: 'pop' },
+    ronda: { archivos: ['ronda'] },
+    carta: { archivos: ['carta_1', 'carta_2', 'carta_3'] },
+    dado: { archivos: ['dado'] },
+    silbato: { archivos: ['silbato'] },
+    redoble: { archivos: ['redoble'], respaldo: 'redoble', arg: GOLPE_REDOBLE },
+    golpe: { archivos: ['golpe'] },
+    fanfarria: { archivos: ['fanfarria'], respaldo: 'fanfarria' },
+    acierto: { archivos: ['acierto'], respaldo: 'acierto' },
+    buzzer: { archivos: ['buzzer'], respaldo: 'buzzer' },
+    impostor: { archivos: ['impostor'], respaldo: 'buzzer' },
+    publico: { archivos: ['publico'], respaldo: 'aplausos' },
+    risa: { archivos: ['risa'], respaldo: 'pop' },
+    aplausos: { archivos: ['aplausos'], respaldo: 'aplausos' },
+    grillos: { archivos: ['grillos'], respaldo: 'grillos' },
+    remate: { archivos: ['remate'], respaldo: 'remate' }
+  };
+  const tomas = {};
+
+  /** Reproduce un efecto, opcionalmente dentro de "en" segundos. */
+  async function sfx(nombre, en = 0) {
     if (!ctx || ctx.state !== 'running') return;
-    SFX[nombre](arg);
+    const cuando = ctx.currentTime + en;
+    const e = EFECTOS[nombre];
+    const n = tomas[nombre] = (tomas[nombre] || 0) + 1;
+    // Si el archivo aún no ha bajado no se espera: llegaría tarde a la imagen.
+    const buf = await Promise.race([
+      cargar(`audio/sfx/${e.archivos[n % e.archivos.length]}.mp3`), new Promise((ok) => setTimeout(ok, 60))
+    ]);
+    if (buf) {
+      const f = ctx.createBufferSource();
+      f.buffer = buf;
+      f.connect(busEfectos);
+      f.start(Math.max(cuando, ctx.currentTime));
+    } else if (e.respaldo) {
+      SFX[e.respaldo](nombre === 'tic' ? n % 2 : e.arg);
+    }
   }
 
   window.NDJ.audio = {
-    desbloquear, musica, sfx, playVoiceSequence, callarVoces,
+    GOLPE_REDOBLE, desbloquear, musica, sfx, playVoiceSequence, callarVoces,
     alternarMusica() { musicaOn = !musicaOn; volumenMusica(); return musicaOn; },
     alternarVoces() { vocesOn = !vocesOn; if (!vocesOn) callarVoces(); return vocesOn; }
   };

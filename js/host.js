@@ -283,7 +283,7 @@
     const marca = `${S.rid}:${seg}`;
     if (marca === ultimoSegundo) return;
     ultimoSegundo = marca;
-    if (seg <= 10 && seg > 0) audio.sfx('tic', seg % 2 === 0);
+    if (seg <= 10 && seg > 0) audio.sfx('tic');
     if (seg === 10 && mostrado) audio.playVoiceSequence(['diez_segundos.mp3']);
     if (seg === 0) setTimeout(() => sync.ya(), 900); // el servidor cierra la fase al vencer
   }
@@ -313,9 +313,12 @@
     const inicial = !['VOTING', 'ACTING'].includes(S.phase) || S.game === 'mas';
     if (inicial) {
       audio.callarVoces();
+      audio.sfx('ronda');
       if (ultimoJuego !== S.game) audio.playVoiceSequence([JUEGOS[S.game].intro]);
       ultimoJuego = S.game;
     }
+    if (S.phase === 'ACTING') audio.sfx('silbato');
+    if (S.game === 'locas' && S.phase === 'VOTING') S.r.respuestas.slice(0, 6).forEach((_, i) => audio.sfx('carta', i * 0.09));
     if (S.game === 'impostor') narrar(S.phase === 'ROLES' ? 'impostor_inicio' : 'impostor_voto', vars(r));
     else if (S.game === 'locas' && S.phase === 'VOTING') narrar('locas_voto');
     else if (S.game === 'mimica') narrar('mimica_inicio', vars(r));
@@ -330,17 +333,20 @@
     e.innerHTML = '<div class="suspenso" aria-label="Revelando"><i></i><i></i><i></i></div>';
     firma = '';
     $('#narrador').textContent = '';
+    if (x.motivo === 'tiempo') { audio.sfx('silbato'); await esperar(600); }
     if (x.motivo === 'todos') await Promise.race([audio.playVoiceSequence(['todos_votaron.mp3']), esperar(6000)]);
     else if (x.motivo === 'tiempo' && S.game === 'trivia') await Promise.race([audio.playVoiceSequence(['tiempo_fuera.mp3']), esperar(6000)]);
     if (!vigente()) return;
-    audio.sfx('redoble', 1.2);
-    await esperar(1250);
+    audio.sfx('redoble');
+    await esperar(audio.GOLPE_REDOBLE * 1000);
     if (!vigente()) return;
 
     suspenso = false;
     pintar();
     const hayPuntos = x.ganadores.length > 0;
-    audio.sfx(hayPuntos && !(S.game === 'impostor' && !x.atrapado) ? 'fanfarria' : 'buzzer');
+    if (S.game === 'impostor' && hayPuntos && !x.atrapado) audio.sfx('impostor');
+    else if (hayPuntos) { audio.sfx('golpe'); audio.sfx('fanfarria', 0.25); }
+    else audio.sfx('buzzer');
 
     const v = vars(S.r);
     const victoria = x.ganadores.length > 1 ? 'victoria_varios' : 'victoria_ronda';
@@ -368,7 +374,9 @@
       voces.push('cambio_lider.mp3');
       setTimeout(() => { if (vigente()) narrar('cambio_lider', { lider: jugador(x.lider).nombre }); }, 5000);
     }
-    audio.playVoiceSequence(voces);
+    // El narrador entra cuando ya sonó lo principal de la fanfarria.
+    await esperar(1500);
+    if (vigente()) audio.playVoiceSequence(voces);
   }
 
   async function anunciarPodio() {
@@ -378,8 +386,12 @@
     const primeros = o.filter((p) => p.puntos === o[0].puntos);
     const k = clave(S);
     narrar('podio', { ganador: nombres(primeros.map((p) => p.id)) });
-    audio.sfx('fanfarria');
+    audio.sfx('golpe');
+    audio.sfx('fanfarria', 0.25);
+    audio.sfx('publico', 1);
     confeti();
+    await esperar(2800);
+    if (clave(S) !== k) return;
     await audio.playVoiceSequence(['podio_final.mp3', ...primeros.map((p) => p.audio)]);
     if (clave(S) !== k) return;
     audio.sfx('aplausos');
@@ -420,7 +432,7 @@
 
   // ── Reacciones flotantes ──
   function lanzarReacciones() {
-    const SONIDO = { '😂': 'pop', '🥁': 'remate', '🦗': 'grillos', '👏': 'aplausos' };
+    const SONIDO = { '😂': 'risa', '🥁': 'remate', '🦗': 'grillos', '👏': 'aplausos' };
     S.reacciones.forEach((x) => {
       if (reaccionesVistas.has(x.k)) return;
       reaccionesVistas.add(x.k);
@@ -497,7 +509,8 @@
     if (antes && mostrado) {
       const entro = S.players.some((p) => p.joined && !antes.players.some((q) => q.id === p.id && q.joined));
       const respondio = S.r && antes.r && clave(S) === clave(antes) && S.r.respondieron.length > antes.r.respondieron.length;
-      if (entro || respondio) audio.sfx('pop');
+      if (entro && S.phase === 'LOBBY') audio.sfx('entra');
+      else if (respondio) audio.sfx('respuesta');
     }
     if (S.avisoHoja && !(antes && antes.avisoHoja)) toast('Los puntos siguen en pantalla, pero no se pudieron guardar en la hoja. Revisa que existan Jugadores e Historial.');
     procesarFase();
@@ -510,7 +523,6 @@
     mostrado = true;
     $('#telon').hidden = true;
     window.NDJ.mantenerDespierto();
-    audio.sfx('acierto');
     audio.musica('lobby_chill.mp3');
     if (!S) return;
     // Al recargar en plena revelación se muestra el resultado sin repetir el suspenso.
@@ -525,6 +537,7 @@
     if (el.dataset.juego) { juegoAnterior = el.dataset.juego; enviar('start', { game: juegoAnterior }); }
     else if ('sorpresa' in el.dataset) {
       const posibles = Object.keys(JUEGOS).filter((k) => k !== juegoAnterior && personas() >= minimo(k));
+      audio.sfx('dado');
       juegoAnterior = posibles[Math.floor(Math.random() * posibles.length)];
       enviar('start', { game: juegoAnterior });
     }

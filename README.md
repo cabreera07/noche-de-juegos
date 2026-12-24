@@ -58,13 +58,13 @@ Se sortea quién empieza y la pantalla muestra el orden para hablar. El impostor
 
 Para agregar palabras llena `categoria`, `palabra`, `pista` (lo que ve el impostor) y `asociaciones` (cinco palabras separadas por comas, para los bots).
 
-## Audios (opcionales)
+## Audios
 
-La app funciona sin ellos: los archivos que faltan se saltan en silencio. Los nombres deben coincidir exactamente, en minúsculas.
+Todo está incluido. Para cambiar un sonido, reemplaza su archivo conservando el nombre. Si falta alguno, el juego lo salta o usa uno sintetizado.
 
-**Música, en `audio/musica/`:** `lobby_chill.mp3` y `tension.mp3`.
-
-**Voces de ElevenLabs, en `audio/voz/`:**
+- **Música, en `audio/musica/`:** `lobby_chill.mp3` y `tension.mp3`, compuestas para este juego.
+- **Efectos, en `audio/sfx/`:** generados con earshot, libres de uso.
+- **Voces, en `audio/voz/`:** narración de ElevenLabs. Solo faltan los nombres de tus jugadores, que son opcionales.
 
 | Archivo | Texto |
 |---|---|
