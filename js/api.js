@@ -7,7 +7,7 @@
     mas: { nombre: '¿Quién es más probable que...?', corto: 'Más probable', icono: '👉', nota: 'Voten en secreto por alguien de la mesa' },
     impostor: { nombre: 'El Impostor', corto: 'El Impostor', icono: '🎭', nota: 'Todos saben la palabra menos uno' },
     locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Completen la frase con su peor carta' },
-    mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas' },
+    mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas', minimo: 2 },
     trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj' }
   };
 
@@ -23,6 +23,14 @@
     const partes = String(pregunta).split(/_{2,}/);
     if (partes.length === 1) return carta ? `${esc(pregunta)} ${hueco}` : esc(pregunta);
     return partes.map(esc).join(hueco);
+  }
+
+  /** Personas (sin bots) que están jugando, y a qué juegos les alcanza. */
+  const personas = (players) => players.filter((p) => p.joined && !p.bot && !p.paused).length;
+  const alcanza = (juego, n) => n >= (JUEGOS[juego].minimo || 1);
+  function juegoAlAzar(n, menos) {
+    const posibles = Object.keys(JUEGOS).filter((k) => k !== menos && alcanza(k, n));
+    return posibles[Math.floor(Math.random() * posibles.length)];
   }
 
   let toastTimer;
@@ -193,7 +201,7 @@
   }
 
   window.NDJ = {
-    JUEGOS, $, $$, esc, esperar, completar, toast, ahora, ir,
+    JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, ir,
     api: { get, post, crearSync }, pintarConexion, mantenerDespierto
   };
   document.addEventListener('DOMContentLoaded', arrancar);

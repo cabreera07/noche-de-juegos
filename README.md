@@ -36,7 +36,7 @@ Si después cambias `Code.gs`, usa **Implementar → Administrar implementacione
 
 1. Sube el contenido de esta carpeta a un repositorio de GitHub.
 2. **Settings → Pages → Deploy from a branch → main / (root)**.
-3. Abre el enlace en el iPad, toca **Pantalla principal** y luego **Iniciar Show**. Los demás escanean el QR.
+3. Abre el enlace en el iPad, toca **Pantalla principal** y luego **Iniciar Show**. Los demás escanean el QR. Después de ese toque, la pantalla solo se mira.
 
 El QR usa la dirección donde está abierta la página, así que no sirve si abres `index.html` directamente desde la carpeta.
 
@@ -45,6 +45,7 @@ El QR usa la dirección donde está abierta la página, así que no sirve si abr
 Cada persona escribe su nombre y elige uno de 11 avatares al entrar desde su celular. No se repiten nombres ni avatares en la mesa. Caben 10 personas.
 
 - **De 1 a 2 personas:** los bots completan la mesa solos y se retiran cuando llegan más personas. Con **Agregar bot** sumas más a mano.
+- **Control desde un celular:** la primera persona que entra elige juegos, avanza rondas y ajusta sonido, volumen y jugadores con el botón 🎮 Control. Puede pasarlo a otra persona; si pierde la conexión unos 25 segundos, cualquiera puede tomarlo. El botón 🎮 de la pantalla principal muestra los controles ahí, como respaldo.
 - **Una persona en computadora:** la portada ofrece jugar contra los bots con la pantalla y el celular lado a lado.
 - **Mímica** necesita 2 personas, porque alguien debe adivinar.
 - **Si alguien se desconecta:** toca su nombre en el marcador para ponerlo en pausa; tócalo otra vez para reincorporarlo. El botón amarillo siempre fuerza el avance.

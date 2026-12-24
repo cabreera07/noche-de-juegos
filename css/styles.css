@@ -320,3 +320,37 @@ mark { background: none; color: var(--acento); }
 .avatar input:disabled + span { opacity: .2; filter: grayscale(1); }
 .error { color: #ff9db0; font-weight: 500; min-height: 1.4em; }
 .rol-secreto em { font-style: normal; font-weight: 700; font-size: 1.35rem; text-wrap: balance; }
+
+/* La pantalla principal solo se mira; se maneja desde un celular */
+.quien-controla { color: var(--suave); font-size: clamp(1rem, 1.5vw, 1.25rem); text-align: center; }
+.quien-controla b { color: var(--tinta); }
+.solo-ver .controles, .solo-ver .elegir, .solo-ver [data-sorpresa] { display: none; }
+.solo-ver .atril, .solo-ver .juego { pointer-events: none; }
+#btn-tactil[aria-pressed="false"] { text-decoration: none; }
+
+/* Control en el celular */
+.btn-control { margin-left: auto; min-height: 44px; padding: .4em .9em; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 2px var(--ambar); font-weight: 700; white-space: nowrap; }
+.player-barra .ficha { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.elige { display: grid; gap: .6rem; }
+.elige h2 { font: 400 1.9rem/1.1 var(--cartel); }
+.elige .nota { text-align: left; }
+.elige .juego strong { font-size: 1.15rem; }
+.mando { position: fixed; left: 0; right: 0; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 5; max-width: 560px; margin: auto; display: flex; flex-wrap: wrap; gap: .5rem; padding: .7rem 1rem .3rem; background: #131a33; border-radius: 18px 18px 0 0; }
+.mando .btn { flex: 1 1 auto; }
+.mando p { flex: 1 0 100%; text-align: center; color: var(--suave); }
+.player.con-mando { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
+.panel { position: fixed; inset: 0; z-index: 20; overflow: auto; background: rgba(5, 8, 18, .75); overscroll-behavior: contain; }
+.panel-caja { min-height: 100%; max-width: 560px; margin: auto; display: grid; align-content: start; gap: 1.5rem; padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1.5rem + env(safe-area-inset-bottom)); background: #131a33; }
+.panel header { display: flex; justify-content: space-between; align-items: center; }
+.panel h2 { font: 400 1.9rem/1.1 var(--cartel); }
+.panel h3 { margin: 0 0 .6rem; font-size: 1rem; font-weight: 500; color: var(--suave); }
+.panel-botones { display: flex; flex-wrap: wrap; gap: .5rem; }
+.panel-botones .btn { flex: 1 1 auto; }
+.volumen { display: flex; align-items: center; gap: .6rem; margin-top: .5rem; }
+.volumen span { flex: 1; text-align: center; }
+.volumen .btn { min-width: 64px; font-size: 1.4rem; }
+.panel-mesa { list-style: none; margin: 0; padding: 0; display: grid; }
+.panel-mesa li { display: flex; align-items: center; min-height: 48px; border-top: 1px solid var(--linea); }
+.panel-mesa li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.panel-mesa small { display: block; color: var(--suave); }
+.panel-mesa .btn-texto { flex: none; }

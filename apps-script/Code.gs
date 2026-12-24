@@ -206,10 +206,27 @@ function marcarVisto_(id) {
   CacheService.getScriptCache().put('VISTO_' + id, String(Date.now()), LUGAR_LIBRE_MS / 1000);
 }
 
-function vistaHost_(st) {
-  const cache = CacheService.getScriptCache();
+function vistos_(st) {
   const claves = st.players.map(function (p) { return 'VISTO_' + p.id; });
-  const vistos = cache.getAll(claves.concat('REAC'));
+  return CacheService.getScriptCache().getAll(claves.concat('REAC'));
+}
+
+function enLinea_(vistos, p) {
+  return !!p.bot || Date.now() - Number(vistos['VISTO_' + p.id] || 0) < EN_LINEA_MS;
+}
+
+/** Persona que maneja la partida desde su celular, o null si nadie la maneja. */
+function controlDe_(st) {
+  return st.players.filter(function (p) { return p.id === st.control && !p.bot; })[0] || null;
+}
+
+function sonido_(st) {
+  return Object.assign({ musica: true, voces: true, volumen: 4 }, st.sonido);
+}
+
+function vistaHost_(st) {
+  const vistos = vistos_(st);
+  const control = controlDe_(st);
   const r = st.r;
   let pub = null;
 
@@ -249,9 +266,10 @@ function vistaHost_(st) {
         id: p.id, nombre: p.nombre, avatar: p.avatar, audio: p.audio, puntos: p.puntos,
         joined: st.joined.indexOf(p.id) >= 0, paused: st.paused.indexOf(p.id) >= 0,
         bot: !!p.bot,
-        online: !!p.bot || Date.now() - Number(vistos['VISTO_' + p.id] || 0) < EN_LINEA_MS
+        online: enLinea_(vistos, p)
       };
     }),
+    control: control ? control.id : null, sonido: sonido_(st),
     r: pub, podio: st.phase === 'PODIUM' ? st.podio : null,
     reacciones: vistos.REAC ? JSON.parse(vistos.REAC) : [],
     avisoHoja: !!st.avisoHoja
@@ -259,11 +277,18 @@ function vistaHost_(st) {
 }
 
 function vistaJugador_(st, id) {
+  const vistos = vistos_(st);
+  const control = controlDe_(st);
   const base = {
     ok: true, now: Date.now(), v: st.v, game: st.game, phase: st.phase, rid: st.rid,
     players: st.players.map(function (p) {
-      return { id: p.id, nombre: p.nombre, avatar: p.avatar, puntos: p.puntos };
+      return {
+        id: p.id, nombre: p.nombre, avatar: p.avatar, puntos: p.puntos, bot: !!p.bot,
+        joined: st.joined.indexOf(p.id) >= 0, paused: st.paused.indexOf(p.id) >= 0,
+        online: p.id === id || enLinea_(vistos, p)
+      };
     }),
+    control: control ? control.id : null,
     yo: {
       id: id,
       existe: st.players.some(function (p) { return p.id === id; }),
@@ -273,6 +298,14 @@ function vistaJugador_(st, id) {
     r: null
   };
   const r = st.r;
+  if (control && control.id === id) {
+    // Solo datos que ya se ven en la pantalla principal: nada de roles ni votos.
+    const ya = respondieron_(st);
+    base.mando = {
+      sonido: sonido_(st), actor: r && r.actor || null, enRonda: r ? r.jugadores : [],
+      faltan: esperados_(st).filter(function (x) { return ya.indexOf(x) < 0; })
+    };
+  }
   if (!r || !base.yo.enRonda) return base;
 
   const pub = { jugadores: r.jugadores, endsAt: r.endsAt || null, total: r.total || null };
@@ -382,6 +415,14 @@ function accionHost_(st, b) {
       revisarAvance_(st);
       return;
     }
+    case 'sonido': {
+      const s = sonido_(st);
+      if (b.que === 'volumen') s.volumen = Math.max(0, Math.min(4, Math.round(Number(b.valor)) || 0));
+      else if (b.que === 'musica' || b.que === 'voces') s[b.que] = !!b.valor;
+      else return false;
+      st.sonido = s;
+      return;
+    }
     case 'bot':
       if (st.phase !== 'LOBBY') return false;
       if (b.quitar) {
@@ -428,7 +469,26 @@ function accionJugador_(st, b, llegada) {
   if (b.action === 'join') {
     if (st.joined.indexOf(id) >= 0) return false;
     st.joined.push(id);
+    darControlSiFalta_(st, id);
     return;
+  }
+  if (b.action === 'tomarControl') {
+    const dueno = controlDe_(st);
+    if (dueno && dueno.id === id) return false;
+    if (dueno && enLinea_(vistos_(st), dueno)) throw aviso_('El control lo tiene ' + dueno.nombre + '.');
+    st.control = id;
+    return;
+  }
+  if (b.action === 'mando') {
+    const dueno = controlDe_(st);
+    if (!dueno || dueno.id !== id) throw aviso_(dueno ? 'Ahora el control lo tiene ' + dueno.nombre + '.' : 'Primero toma el control.');
+    if (b.cmd === 'ceder') {
+      const nuevo = st.players.filter(function (p) { return p.id === b.target && !p.bot && st.joined.indexOf(p.id) >= 0; })[0];
+      if (!nuevo) return false;
+      st.control = nuevo.id;
+      return;
+    }
+    return accionHost_(st, Object.assign({}, b, { action: b.cmd }));
   }
   const r = st.r;
   if (!r || b.rid !== st.rid || b.phase !== st.phase || r.jugadores.indexOf(id) < 0) return false;
@@ -469,6 +529,12 @@ function accionJugador_(st, b, llegada) {
   r.votos[id] = v;
   r.ts[id] = llegada;
   revisarAvance_(st);
+}
+
+/** La primera persona que entra maneja la partida; si se fue hace rato, la toma quien llegue. */
+function darControlSiFalta_(st, id) {
+  const dueno = controlDe_(st);
+  if (!dueno || !CacheService.getScriptCache().get('VISTO_' + dueno.id)) st.control = id;
 }
 
 function claveNombre_(n) {
@@ -514,6 +580,7 @@ function registrar_(st, b) {
   if (!enMesa(yo)) st.joined.push(yo.id);
   b.playerId = yo.id;
   marcarVisto_(yo.id);
+  darControlSiFalta_(st, yo.id);
   const copia = st.players;
   pendientes_.push(function () { escribirJugadores_(copia); });
 }

@@ -1,0 +1,167 @@
+// Control de la partida desde un celular: elegir juego, avanzar, sonido y jugadores.
+(function () {
+  'use strict';
+
+  const { JUEGOS, personas, alcanza, juegoAlAzar, $, esc, toast } = window.NDJ;
+  let S = null;
+  let ctx = {};               // { oculto, libre, actor }: qué está viendo esta persona
+  let enlace = null;          // { enviar, repintar }
+  let abierto = false;
+  let ocupado = '';
+  let anterior = '';
+  let confirmar = { cmd: '', hasta: 0 };
+
+  const jugador = (id) => S.players.find((p) => p.id === id) || { nombre: '¿?', avatar: '❔' };
+
+  function boton(cmd, texto, clase = 'btn-borde', extra = '') {
+    const pide = confirmar.cmd === cmd && Date.now() < confirmar.hasta;
+    return `<button class="btn btn-chico ${pide ? 'btn-peligro' : clase}" data-mando="${cmd}" ${extra} ${ocupado ? 'disabled' : ''}>${ocupado === cmd ? 'Un momento' : pide ? '¿Seguro? Toca otra vez' : texto}</button>`;
+  }
+
+  /** Texto del botón que hace avanzar la fase actual. */
+  function avanzar() {
+    const faltan = S.mando.faltan.filter((id) => !(ctx.libre && id === S.yo.id));
+    const n = faltan.length;
+    const cuantos = n === 1 ? `falta ${esc(jugador(faltan[0]).nombre)}` : `faltan ${n}`;
+    if (S.phase === 'ROLES') return 'Pasar a votación';
+    if (S.phase === 'READY') return 'Empezar sin esperar';
+    if (S.phase === 'ACTING') return 'Terminar turno';
+    if (S.phase === 'PICKING') return n ? `Votar ya (${cuantos})` : 'Pasar a votación';
+    return n ? `Revelar ya (${cuantos})` : 'Revelar';
+  }
+
+  /** Botones fijos abajo: solo lo que toca hacer en este momento. */
+  function fijos() {
+    if (!S.mando) {
+      const c = S.players.find((p) => p.id === S.control);
+      if (c && c.online) return '';
+      return `<p>${c ? `${esc(c.nombre)} tenía el control y perdió la conexión.` : 'Nadie tiene el control.'}</p>${boton('tomar', '🎮 Tomar el control', 'btn-principal')}`;
+    }
+    if (S.phase === 'LOBBY' || ctx.oculto) return '';
+    if (S.phase === 'PODIUM') return boton('menu', 'Volver a los juegos', 'btn-principal');
+    if (S.phase === 'REVEAL') return boton('next', 'Siguiente ronda', 'btn-principal') + boton('menu', 'Cambiar de juego');
+    // Mientras le toca responder o actuar no se le pone nada que estorbe.
+    if (ctx.actor || S.phase === 'ACTING') return '';
+    if (S.phase === 'ROLES' || S.phase === 'READY' || ctx.libre) return boton('advance', avanzar());
+    return '';
+  }
+
+  /** Lista de juegos en el celular de quien tiene el control. */
+  function lobby(estado) {
+    const n = personas(estado.players);
+    return `<div class="elige"><h2>Elige un juego</h2>
+      <p class="nota">${n === 1 ? 'Solo estás tú.' : `Hay ${n} personas.`}${n < 3 ? ' Los bots completan la mesa.' : ''}</p>
+      ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-mando="start" data-juego="${k}" ${alcanza(k, n) && !ocupado ? '' : 'disabled'}>
+        <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].corto)}</strong><small>${ocupado === `start:${k}` ? 'Preparando la ronda' : esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
+      ${boton('sorpresa', '🎲 Que decida la suerte', 'btn-borde', n ? '' : 'disabled')}</div>`;
+  }
+
+  function hoja() {
+    const m = S.mando;
+    const interruptor = (que, texto) => `<button class="btn btn-chico btn-borde" data-mando="sonido" data-que="${que}" aria-pressed="${m.sonido[que]}" ${ocupado ? 'disabled' : ''}>${texto}: ${m.sonido[que] ? 'sí' : 'no'}</button>`;
+    const enRonda = S.phase !== 'LOBBY' && S.phase !== 'PODIUM';
+    const partida = [
+      S.phase === 'REVEAL' ? (ctx.oculto ? '' : boton('next', 'Siguiente ronda', 'btn-principal')) : enRonda ? boton('advance', avanzar(), 'btn-principal') : '',
+      S.phase === 'LOBBY' ? '' : boton('menu', S.phase === 'PODIUM' ? 'Volver a los juegos' : 'Cambiar de juego'),
+      S.phase === 'LOBBY' ? boton('bot', '🤖 Agregar bot') + (S.players.some((p) => p.bot) ? boton('quitarbot', 'Quitar bot') : '') : '',
+      S.phase === 'PODIUM' ? '' : boton('podium', '🏆 Ir al podio')
+    ].join('');
+    const actores = S.phase === 'READY' ? m.enRonda.filter((id) => id !== m.actor) : [];
+    const mesa = S.players.filter((p) => p.joined);
+    const yo = S.yo.id;
+    return `<div class="panel-caja"><header><h2>Control</h2><button class="btn btn-chico btn-borde" data-mando="cerrar">Cerrar</button></header>
+      <section><h3>Partida</h3><div class="panel-botones">${partida}</div></section>
+      ${actores.length ? `<section><h3>Que actúe otra persona</h3><div class="panel-botones">${actores.map((id) => boton('setActor', `${esc(jugador(id).avatar)} ${esc(jugador(id).nombre)}`, 'btn-borde', `data-actor="${esc(id)}"`)).join('')}</div></section>` : ''}
+      <section><h3>Sonido de la pantalla</h3><div class="panel-botones">${interruptor('musica', '🎵 Música')}${interruptor('voces', '🎙️ Voces')}</div>
+        <div class="volumen"><button class="btn btn-chico btn-borde" data-mando="sonido" data-que="volumen" data-paso="-1" aria-label="Bajar volumen" ${m.sonido.volumen < 1 || ocupado ? 'disabled' : ''}>−</button>
+          <span>Volumen ${m.sonido.volumen * 25}%</span>
+          <button class="btn btn-chico btn-borde" data-mando="sonido" data-que="volumen" data-paso="1" aria-label="Subir volumen" ${m.sonido.volumen > 3 || ocupado ? 'disabled' : ''}>+</button></div></section>
+      <section><h3>Jugadores</h3><ul class="panel-mesa">${mesa.map((p) => `<li><span>${esc(p.avatar)} ${esc(p.nombre)}${p.id === yo ? ' (tú)' : ''}<small>${p.paused ? 'En pausa' : p.online ? '' : 'Sin conexión'}</small></span>
+        <button class="btn-texto" data-mando="toggle" data-target="${esc(p.id)}" ${ocupado ? 'disabled' : ''}>${p.paused ? 'Incluir' : 'Pausar'}</button>
+        ${p.bot || p.id === yo ? '' : `<button class="btn-texto" data-mando="ceder" data-target="${esc(p.id)}" ${ocupado || !p.online ? 'disabled' : ''}>Dar control</button>`}</li>`).join('')}</ul></section>
+      <section class="panel-botones"><button class="btn btn-chico btn-borde" data-accion="cambiar">Cambiar mi nombre</button>${boton('reset', 'Reiniciar partida')}</section></div>`;
+  }
+
+  function poner(el, html) {
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+    el.hidden = !html;
+  }
+
+  function pintar(estado, contexto) {
+    S = estado;
+    ctx = contexto;
+    if (!S.mando) abierto = false;
+    const f = fijos();
+    poner($('#mando'), f);
+    $('#player').classList.toggle('con-mando', !!f);
+    poner($('#panel'), abierto ? hoja() : '');
+  }
+
+  function ocultar() {
+    abierto = false;
+    poner($('#mando'), '');
+    poner($('#panel'), '');
+    $('#player').classList.remove('con-mando');
+  }
+
+  async function mandar(marca, extra, cerrar) {
+    if (ocupado) return;
+    ocupado = marca;
+    enlace.repintar();
+    try {
+      await enlace.enviar(extra);
+      if (cerrar) abierto = false;
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      ocupado = '';
+      enlace.repintar();
+    }
+  }
+
+  function tocar(b) {
+    const cmd = b.dataset.mando;
+    if (cmd === 'abrir' || cmd === 'cerrar') {
+      abierto = cmd === 'abrir';
+      enlace.repintar();
+      const foco = abierto ? $('#panel [data-mando=cerrar]') : $('[data-mando=abrir]');
+      if (foco) foco.focus({ preventScroll: true });
+      return;
+    }
+    if (cmd === 'tomar') { mandar(cmd, { action: 'tomarControl' }); return; }
+
+    const jugando = !['LOBBY', 'PODIUM', 'REVEAL'].includes(S.phase);
+    const delicada = cmd === 'reset' || (cmd === 'advance' && S.phase === 'ROLES')
+      || ((cmd === 'menu' || cmd === 'podium') && jugando);
+    if (delicada && !(confirmar.cmd === cmd && Date.now() < confirmar.hasta)) {
+      confirmar = { cmd, hasta: Date.now() + 3500 };
+      enlace.repintar();
+      setTimeout(enlace.repintar, 3600);
+      return;
+    }
+    confirmar = { cmd: '', hasta: 0 };
+    const orden = (c, extra = {}) => Object.assign({ action: 'mando', cmd: c }, extra);
+    if (cmd === 'start' || cmd === 'sorpresa') {
+      const game = cmd === 'start' ? b.dataset.juego : juegoAlAzar(personas(S.players), anterior);
+      anterior = game;
+      mandar(`start:${game}`, orden('start', { game }), true);
+    } else if (cmd === 'sonido') {
+      const que = b.dataset.que;
+      const s = S.mando.sonido;
+      mandar(cmd, orden(cmd, { que, valor: que === 'volumen' ? s.volumen + Number(b.dataset.paso) : !s[que] }));
+    } else if (cmd === 'quitarbot') mandar(cmd, orden('bot', { quitar: true }));
+    else if (cmd === 'bot') mandar(cmd, orden(cmd));
+    else if (cmd === 'toggle') mandar(cmd, orden(cmd, { target: b.dataset.target }));
+    else if (cmd === 'ceder') mandar(cmd, orden(cmd, { target: b.dataset.target }), true);
+    else if (cmd === 'setActor') mandar(cmd, orden(cmd, { actor: b.dataset.actor }), true);
+    else mandar(cmd, orden(cmd), true);
+  }
+
+  function iniciar(funciones) {
+    enlace = funciones;
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierto) { abierto = false; enlace.repintar(); } });
+    $('#panel').addEventListener('click', (e) => { if (e.target.id === 'panel') { abierto = false; enlace.repintar(); } });
+  }
+
+  window.NDJ.mando = { iniciar, pintar, ocultar, lobby, tocar };
+})();

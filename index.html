@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Lexend:wght@400;500;700&display=swap">
-  <link rel="stylesheet" href="css/styles.css?v=4">
+  <link rel="stylesheet" href="css/styles.css?v=5">
 </head>
 <body>
 
@@ -37,6 +37,7 @@
     <header class="barra">
       <div id="marcador" class="marcador" aria-label="Marcador"></div>
       <div class="barra-lado">
+        <button id="btn-tactil" class="btn-icono" aria-pressed="false" title="Controles en esta pantalla" aria-label="Controles en esta pantalla">🎮</button>
         <button id="btn-musica" class="btn-icono" aria-pressed="true" title="Música" aria-label="Música">🎵</button>
         <button id="btn-voces" class="btn-icono" aria-pressed="true" title="Voces" aria-label="Voces">🎙️</button>
         <span class="conexion" role="status" aria-label="Conectando"></span>
@@ -45,6 +46,7 @@
     <section id="escenario" class="escenario" aria-live="polite"></section>
     <footer class="pie">
       <p id="narrador" class="narrador"></p>
+      <p id="quien-controla" class="quien-controla" hidden></p>
       <div id="controles" class="controles"></div>
     </footer>
     <div id="flotantes" class="flotantes" aria-hidden="true"></div>
@@ -53,7 +55,7 @@
       <div class="cartel">
         <div class="cartel-focos" aria-hidden="true"></div>
         <h1>Noche de Juegos</h1>
-        <p>Sube el volumen. Este botón enciende la música y las voces.</p>
+        <p>Sube el volumen. Toca el botón una vez; después, todo se maneja desde un celular.</p>
       </div>
       <button id="btn-show" class="btn btn-principal">Iniciar Show</button>
       <button class="btn-texto" data-ir="">Volver</button>
@@ -64,22 +66,25 @@
   <div id="player" class="vista player" hidden>
     <header id="player-barra" class="player-barra"></header>
     <main id="player-main" class="player-main"></main>
+    <div id="mando" class="mando" hidden></div>
     <nav id="reacciones" class="reacciones" aria-label="Reacciones" hidden>
       <button data-emoji="😂" aria-label="Risa">😂</button>
       <button data-emoji="🥁" aria-label="Redoble">🥁</button>
       <button data-emoji="🦗" aria-label="Grillos">🦗</button>
       <button data-emoji="👏" aria-label="Aplausos">👏</button>
     </nav>
+    <div id="panel" class="panel" role="dialog" aria-modal="true" aria-label="Control de la partida" hidden></div>
   </div>
 
   <div id="toast" class="toast" role="alert" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
-  <script src="js/config.js?v=4" defer></script>
-  <script src="js/api.js?v=4" defer></script>
-  <script src="js/audio.js?v=4" defer></script>
-  <script src="js/director.js?v=4" defer></script>
-  <script src="js/host.js?v=4" defer></script>
-  <script src="js/player.js?v=4" defer></script>
+  <script src="js/config.js?v=5" defer></script>
+  <script src="js/api.js?v=5" defer></script>
+  <script src="js/audio.js?v=5" defer></script>
+  <script src="js/director.js?v=5" defer></script>
+  <script src="js/host.js?v=5" defer></script>
+  <script src="js/mando.js?v=5" defer></script>
+  <script src="js/player.js?v=5" defer></script>
 </body>
 </html>

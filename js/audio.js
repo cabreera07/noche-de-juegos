@@ -6,9 +6,10 @@
   const CFG = window.CONFIG;
 
   let ctx = null;
-  let salida, busMusica, busVoz, busSfx, busEfectos, ruido;
+  let salida, maestro, busMusica, busVoz, busSfx, busEfectos, ruido;
   let musicaOn = true;
   let vocesOn = true;
+  let volumen = 1;             // volumen general, lo cambia quien tiene el control
   let pistaDeseada = null;
   let pista = null;            // { nombre, fuente }
   let turnoVoz = 0;            // cambia al cancelar la cola
@@ -24,7 +25,10 @@
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* opcional */ }
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       salida = ctx.createDynamicsCompressor();
-      salida.connect(ctx.destination);
+      maestro = ctx.createGain();
+      maestro.gain.value = volumen;
+      salida.connect(maestro);
+      maestro.connect(ctx.destination);
       const bus = (v) => { const g = ctx.createGain(); g.gain.value = v; g.connect(salida); return g; };
       busMusica = bus(CFG.VOLUMEN_MUSICA);
       busVoz = bus(1);
@@ -281,7 +285,12 @@
 
   window.NDJ.audio = {
     desbloquear, musica, cortarMusica, apurar, sfx, playVoiceSequence, callarVoces,
-    alternarMusica() { musicaOn = !musicaOn; volumenMusica(); return musicaOn; },
-    alternarVoces() { vocesOn = !vocesOn; if (!vocesOn) callarVoces(); return vocesOn; }
+    /** Aplica lo elegido en la pantalla o en el celular: { musica, voces, volumen: 0 a 4 }. */
+    ajustar(s) {
+      if (s.musica !== musicaOn) { musicaOn = s.musica; volumenMusica(); }
+      if (s.voces !== vocesOn) { vocesOn = s.voces; if (!vocesOn) callarVoces(); }
+      volumen = s.volumen / 4;
+      if (ctx) maestro.gain.setTargetAtTime(volumen, ctx.currentTime, 0.1);
+    }
   };
 })();

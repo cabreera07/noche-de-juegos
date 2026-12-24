@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, $, $$, esc, esperar, completar, toast, ahora, api, audio, director } = window.NDJ;
+  const { JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, api, audio, director } = window.NDJ;
   const MEDALLAS = ['🥇', '🥈', '🥉'];
   // Cada juego tiene su música; con dos pistas se alternan.
   const PISTAS = { inicio: ['inicio'], mas: ['mas', 'mas_2'], impostor: ['impostor', 'impostor_2'], locas: ['locas'], mimica: ['mimica'], trivia: ['trivia'] };
@@ -26,6 +26,8 @@
   let confirmar = { accion: '', hasta: 0 };
   const reaccionesVistas = new Set();
   let primeraLectura = true;
+  let tactil = false;        // normalmente esta pantalla solo se mira: se maneja desde un celular
+  try { tactil = localStorage.getItem('ndj_tactil') === '1'; } catch (e) { /* modo privado */ }
 
   // ── Utilidades ──
   const jugador = (id) => S.players.find((p) => p.id === id) || { id, nombre: '¿?', avatar: '❔', audio: '', puntos: 0 };
@@ -72,6 +74,28 @@
       ocupado = false;
       $('#host').classList.remove('ocupado');
     }
+  }
+
+  // ── Quién maneja la partida ──
+  const control = () => S.players.find((p) => p.id === S.control);
+  function pintarControl() {
+    const c = control();
+    let html = '';
+    if (!tactil && c && c.online) html = `🎮 <b>${esc(c.nombre)}</b> maneja la partida desde su celular`;
+    else if (!tactil && personas(S.players)) html = '🎮 Nadie tiene el control. Toquen <b>Tomar el control</b> en un celular';
+    const el = $('#quien-controla');
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+    el.hidden = !html;
+  }
+  function ponerTactil(si) {
+    tactil = si;
+    $('#host').classList.toggle('solo-ver', !si);
+    $('#btn-tactil').setAttribute('aria-pressed', String(si));
+  }
+  function aplicarSonido() {
+    audio.ajustar(S.sonido);
+    $('#btn-musica').setAttribute('aria-pressed', String(S.sonido.musica));
+    $('#btn-voces').setAttribute('aria-pressed', String(S.sonido.voces));
   }
 
   // ── Marcador ──
@@ -222,18 +246,16 @@
     }
   }
 
-  const personas = () => S.players.filter((p) => p.joined && !p.bot && !p.paused).length;
-  const minimo = (juego) => (juego === 'mimica' ? 2 : 1);
-
   function escenaLobby() {
-    const n = personas();
-    const titulo = n ? 'Elijan un juego' : 'Falta alguien para empezar';
-    const nota = n ? (n < 3 ? 'Si son menos de 3, los bots completan la mesa.' : '') : 'Entra desde tu celular con el código.';
+    const n = personas(S.players);
+    const c = control();
+    const titulo = !n ? 'Falta alguien para empezar' : !tactil && c ? `${esc(c.nombre)} elige el juego` : 'Elijan un juego';
+    const nota = n ? (n < 3 ? 'Si son menos de 3, los bots completan la mesa.' : '') : 'Quien entre primero maneja la partida desde su celular.';
     return `<div class="lobby">
       <div class="lobby-qr"><div class="qr">${qr()}</div>
         <h2>Escaneen para entrar</h2><p class="enlace">${esc(enlaceJugador().replace(/^https?:\/\//, '').replace('#jugador', ''))}</p></div>
       <div class="lobby-juegos"><h2>${titulo}</h2>${nota ? `<p class="lobby-nota">${nota}</p>` : ''}
-        ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${n < minimo(k) ? 'disabled' : ''}>
+        ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${!alcanza(k, n) ? 'disabled' : ''}>
           <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].nombre)}</strong><small>${esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
         <button class="btn btn-borde btn-chico" data-sorpresa ${n ? '' : 'disabled'}>🎲 Que decida la suerte</button>
       </div></div>`;
@@ -258,7 +280,7 @@
 
   function pintarEscenario() {
     const base = S.r ? Object.assign({}, S.r, { respondieron: 0, esperados: 0, aciertos: 0 }) : null;
-    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio,
+    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil],
       S.phase === 'LOBBY' || S.phase === 'PODIUM' ? S.players.map((p) => [p.id, p.nombre, p.avatar, p.joined, p.paused, p.puntos, p.bot]) : 0]);
     if (nueva !== firma) {
       firma = nueva;
@@ -545,6 +567,7 @@
   function pintar() {
     pintarMarcador();
     pintarControles();
+    pintarControl();
     if (!suspenso) pintarEscenario();
   }
 
@@ -559,6 +582,7 @@
       else if (respondio) audio.sfx('respuesta', { tono: 0.9 + 0.35 * (S.r.respondieron.length / Math.max(1, S.r.esperados.length)) });
     }
     if (S.avisoHoja && !(antes && antes.avisoHoja)) toast('Los puntos siguen en pantalla, pero no se pudieron guardar en la hoja. Revisa que existan Jugadores e Historial.');
+    aplicarSonido();
     procesarFase();
     pintar();
     lanzarReacciones();
@@ -579,12 +603,11 @@
 
   function alTocar(e) {
     const el = e.target.closest('button');
-    if (!el || !S) return;
+    if (!el || !S || !tactil) return;
     if (el.dataset.juego) { juegoAnterior = el.dataset.juego; enviar('start', { game: juegoAnterior }); }
     else if ('sorpresa' in el.dataset) {
-      const posibles = Object.keys(JUEGOS).filter((k) => k !== juegoAnterior && personas() >= minimo(k));
       audio.sfx('dado');
-      juegoAnterior = posibles[Math.floor(Math.random() * posibles.length)];
+      juegoAnterior = juegoAlAzar(personas(S.players), juegoAnterior);
       enviar('start', { game: juegoAnterior });
     }
     else if (el.dataset.actor) enviar('setActor', { actor: el.dataset.actor });
@@ -607,9 +630,21 @@
   function iniciar() {
     $('#host').addEventListener('click', alTocar);
     $('#btn-show').addEventListener('click', iniciarShow);
-    const alternar = (sel, fn) => $(sel).addEventListener('click', (e) => e.currentTarget.setAttribute('aria-pressed', String(fn())));
-    alternar('#btn-musica', audio.alternarMusica);
-    alternar('#btn-voces', audio.alternarVoces);
+    // El sonido vive en el servidor: así se cambia igual desde aquí o desde el celular.
+    const alternar = (sel, que) => $(sel).addEventListener('click', () => {
+      if (!S || ocupado) return;
+      S.sonido[que] = !S.sonido[que];
+      aplicarSonido();
+      enviar('sonido', { que, valor: S.sonido[que] });
+    });
+    alternar('#btn-musica', 'musica');
+    alternar('#btn-voces', 'voces');
+    ponerTactil(tactil);
+    $('#btn-tactil').addEventListener('click', () => {
+      ponerTactil(!tactil);
+      try { localStorage.setItem('ndj_tactil', tactil ? '1' : '0'); } catch (e) { /* modo privado */ }
+      if (S) pintar();
+    });
     const cargarFrases = () => api.get({ action: 'phrases' })
       .then((d) => { if (!d.ok) throw new Error(d.error); frases = d.frases; if (S && S.phase === 'LOBBY') narrar('lobby'); })
       .catch(() => setTimeout(cargarFrases, 5000));
