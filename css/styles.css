@@ -324,7 +324,7 @@ mark { background: none; color: var(--acento); }
 /* La pantalla principal solo se mira; se maneja desde un celular */
 .quien-controla { color: var(--suave); font-size: clamp(1rem, 1.5vw, 1.25rem); text-align: center; }
 .quien-controla b { color: var(--tinta); }
-.solo-ver .controles, .solo-ver .elegir, .solo-ver [data-sorpresa] { display: none; }
+.solo-ver .controles, .solo-ver .elegir, .solo-ver [data-sorpresa], .solo-ver [data-mix] { display: none; }
 .solo-ver .atril, .solo-ver .juego { pointer-events: none; }
 #btn-tactil[aria-pressed="false"] { text-decoration: none; }
 
@@ -335,6 +335,15 @@ mark { background: none; color: var(--acento); }
 .elige h2 { font: 400 1.9rem/1.1 var(--cartel); }
 .elige .nota { text-align: left; }
 .elige .juego strong { font-size: 1.15rem; }
+.rondas { display: flex; align-items: center; gap: .4rem; }
+.rondas span { flex: 1; }
+.rondas button { width: 48px; height: 48px; border-radius: 12px; background: var(--panel-2); font-weight: 700; font-size: 1.1rem; }
+.rondas button[aria-pressed="true"] { background: var(--ambar); color: #231700; }
+.juego.mix { background: var(--ambar); border-color: var(--ambar); color: #231700; }
+.juego.mix small { color: inherit; }
+.ronda-n { color: var(--suave); font-weight: 500; }
+.sigue { font-size: clamp(1.1rem, 1.9vw, 1.6rem); color: var(--suave); }
+.sigue b { color: var(--tinta); }
 .mando { position: fixed; left: 0; right: 0; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 5; max-width: 560px; margin: auto; display: flex; flex-wrap: wrap; gap: .5rem; padding: .7rem 1rem .3rem; background: #131a33; border-radius: 18px 18px 0 0; }
 .mando .btn { flex: 1 1 auto; }
 .mando p { flex: 1 0 100%; text-align: center; color: var(--suave); }

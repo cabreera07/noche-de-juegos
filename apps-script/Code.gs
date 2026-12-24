@@ -269,7 +269,7 @@ function vistaHost_(st) {
         online: enLinea_(vistos, p)
       };
     }),
-    control: control ? control.id : null, sonido: sonido_(st),
+    control: control ? control.id : null, sonido: sonido_(st), plan: vistaPlan_(st),
     r: pub, podio: st.phase === 'PODIUM' ? st.podio : null,
     reacciones: vistos.REAC ? JSON.parse(vistos.REAC) : [],
     avisoHoja: !!st.avisoHoja
@@ -288,7 +288,7 @@ function vistaJugador_(st, id) {
         online: p.id === id || enLinea_(vistos, p)
       };
     }),
-    control: control ? control.id : null,
+    control: control ? control.id : null, plan: vistaPlan_(st),
     yo: {
       id: id,
       existe: st.players.some(function (p) { return p.id === id; }),
@@ -394,10 +394,25 @@ function accionHost_(st, b) {
       if (!FASE_INICIAL[b.game]) throw aviso_('Ese juego no existe.');
       podar_(st);
       st.game = b.game;
+      // Sin "rondas" se juega sin límite.
+      st.plan = b.rondas ? { mix: false, i: 0, cola: Array(rondas_(b.rondas)).fill(b.game) } : null;
+      iniciarRonda_(st);
+      return;
+    case 'mix':
+      if (!vigente) return false;
+      podar_(st);
+      st.plan = { mix: true, i: 0, cola: colaMix_(st, rondas_(b.rondas)) };
+      st.game = st.plan.cola[0];
       iniciarRonda_(st);
       return;
     case 'next':
       if (!vigente || st.phase !== 'REVEAL') return false;
+      if (st.plan) {
+        const i = siguienteDelPlan_(st);
+        if (i < 0) return accionHost_(st, Object.assign({}, b, { action: st.plan.mix ? 'podium' : 'menu' }));
+        st.plan.i = i;
+        st.game = st.plan.cola[i];
+      }
       iniciarRonda_(st);
       return;
     case 'advance':
@@ -435,11 +450,11 @@ function accionHost_(st, b) {
       if (!agregarBot_(st, false)) return false;
       return;
     case 'menu':
-      st.game = null; st.phase = 'LOBBY'; st.r = null; st.podio = null; st.rid++;
+      st.game = null; st.phase = 'LOBBY'; st.r = null; st.podio = null; st.plan = null; st.rid++;
       podar_(st);
       return;
     case 'podium':
-      st.game = null; st.phase = 'PODIUM'; st.r = null; st.rid++;
+      st.game = null; st.phase = 'PODIUM'; st.r = null; st.plan = null; st.rid++;
       st.podio = { titulos: calcularTitulos_(st) };
       return;
     case 'reset':
@@ -447,7 +462,7 @@ function accionHost_(st, b) {
       st.players = st.players.filter(function (p) { return !p.bot; });
       st.players.forEach(function (p) { p.puntos = 0; });
       st.cartasUsadas = [];
-      st.game = null; st.phase = 'LOBBY'; st.r = null; st.podio = null;
+      st.game = null; st.phase = 'LOBBY'; st.r = null; st.podio = null; st.plan = null;
       st.ronda = 0; st.rid++; st.ultimoActor = null; st.paused = [];
       st.joined = []; // los celulares que sigan abiertos se vuelven a unir solos
       pendientes_.push(function () {
@@ -604,6 +619,41 @@ function reaccionar_(b, ahora) {
 }
 
 // ───────────────────────── Motor de rondas ─────────────────────────
+
+function rondas_(n) {
+  return Math.max(1, Math.min(10, Math.round(Number(n)) || 2));
+}
+
+function humanos_(st) {
+  return activos_(st).filter(function (p) { return !p.bot; }).length;
+}
+
+/** Vueltas a todos los juegos en orden distinto, sin repetir el mismo dos veces seguidas. */
+function colaMix_(st, vueltas) {
+  const juegos = Object.keys(FASE_INICIAL).filter(function (j) { return j !== 'mimica' || humanos_(st) >= 2; });
+  let cola = [];
+  for (let v = 0; v < vueltas; v++) {
+    const vuelta = mezclar_(juegos.slice());
+    if (cola.length && vuelta[0] === cola[cola.length - 1]) vuelta.push(vuelta.shift());
+    cola = cola.concat(vuelta);
+  }
+  return cola;
+}
+
+/** Posición de la siguiente ronda, o -1 si ya terminó. Salta Mímica si ya no alcanza la gente. */
+function siguienteDelPlan_(st) {
+  for (let i = st.plan.i + 1; i < st.plan.cola.length; i++) {
+    if (st.plan.cola[i] !== 'mimica' || humanos_(st) >= 2) return i;
+  }
+  return -1;
+}
+
+/** Lo que se muestra del plan: en qué ronda van y qué juego sigue. */
+function vistaPlan_(st) {
+  if (!st.plan || !st.r) return null;
+  const i = siguienteDelPlan_(st);
+  return { mix: st.plan.mix, n: st.plan.i + 1, total: st.plan.cola.length, sigue: i < 0 ? null : st.plan.cola[i] };
+}
 
 function iniciarRonda_(st) {
   ajustarMesa_(st);

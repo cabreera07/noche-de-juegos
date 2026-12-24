@@ -9,6 +9,8 @@
   let abierto = false;
   let ocupado = '';
   let anterior = '';
+  let rondas = 2;             // por juego
+  try { rondas = Number(localStorage.getItem('ndj_rondas')) || 2; } catch (e) { /* modo privado */ }
   let confirmar = { cmd: '', hasta: 0 };
 
   const jugador = (id) => S.players.find((p) => p.id === id) || { nombre: '¿?', avatar: '❔' };
@@ -30,6 +32,17 @@
     return n ? `Revelar ya (${cuantos})` : 'Revelar';
   }
 
+  /** Qué hacer al ver el resultado: seguir, cerrar el mix en el podio o elegir otro juego. */
+  function trasResultado() {
+    const p = S.plan;
+    if (!p) return boton('next', 'Siguiente ronda', 'btn-principal') + boton('menu', 'Cambiar de juego');
+    if (p.sigue) {
+      const texto = p.mix ? `Sigue: ${JUEGOS[p.sigue].icono} ${esc(JUEGOS[p.sigue].corto)}` : `Siguiente ronda (${p.n + 1} de ${p.total})`;
+      return boton('next', texto, 'btn-principal') + boton('menu', p.mix ? 'Salir del mix' : 'Cambiar de juego');
+    }
+    return p.mix ? boton('podium', '🏆 Ver quién ganó', 'btn-principal') : boton('menu', 'Elegir otro juego', 'btn-principal') + boton('podium', '🏆 Ir al podio');
+  }
+
   /** Botones fijos abajo: solo lo que toca hacer en este momento. */
   function fijos() {
     if (!S.mando) {
@@ -39,7 +52,7 @@
     }
     if (S.phase === 'LOBBY' || ctx.oculto) return '';
     if (S.phase === 'PODIUM') return boton('menu', 'Volver a los juegos', 'btn-principal');
-    if (S.phase === 'REVEAL') return boton('next', 'Siguiente ronda', 'btn-principal') + boton('menu', 'Cambiar de juego');
+    if (S.phase === 'REVEAL') return trasResultado();
     // Mientras le toca responder o actuar no se le pone nada que estorbe.
     if (ctx.actor || S.phase === 'ACTING') return '';
     if (S.phase === 'ROLES' || S.phase === 'READY' || ctx.libre) return boton('advance', avanzar());
@@ -49,8 +62,12 @@
   /** Lista de juegos en el celular de quien tiene el control. */
   function lobby(estado) {
     const n = personas(estado.players);
+    const enMix = Object.keys(JUEGOS).filter((k) => alcanza(k, n)).length;
     return `<div class="elige"><h2>Elige un juego</h2>
       <p class="nota">${n === 1 ? 'Solo estás tú.' : `Hay ${n} personas.`}${n < 3 ? ' Los bots completan la mesa.' : ''}</p>
+      <div class="rondas" role="group" aria-label="Rondas por juego"><span>Rondas por juego</span>${[1, 2, 3, 5].map((x) => `<button data-mando="rondas" data-n="${x}" aria-pressed="${x === rondas}">${x}</button>`).join('')}</div>
+      <button class="juego mix" data-mando="mix" ${n && !ocupado ? '' : 'disabled'}><span>🎉</span><div><strong>Mix de juegos</strong><small>${ocupado === 'mix' ? 'Preparando la ronda' : `${enMix * rondas} rondas alternando ${enMix} juegos, y al final el podio`}</small></div></button>
+      <p class="nota">O juega uno solo:</p>
       ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-mando="start" data-juego="${k}" ${alcanza(k, n) && !ocupado ? '' : 'disabled'}>
         <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].corto)}</strong><small>${ocupado === `start:${k}` ? 'Preparando la ronda' : esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
       ${boton('sorpresa', '🎲 Que decida la suerte', 'btn-borde', n ? '' : 'disabled')}</div>`;
@@ -61,10 +78,10 @@
     const interruptor = (que, texto) => `<button class="btn btn-chico btn-borde" data-mando="sonido" data-que="${que}" aria-pressed="${m.sonido[que]}" ${ocupado ? 'disabled' : ''}>${texto}: ${m.sonido[que] ? 'sí' : 'no'}</button>`;
     const enRonda = S.phase !== 'LOBBY' && S.phase !== 'PODIUM';
     const partida = [
-      S.phase === 'REVEAL' ? (ctx.oculto ? '' : boton('next', 'Siguiente ronda', 'btn-principal')) : enRonda ? boton('advance', avanzar(), 'btn-principal') : '',
-      S.phase === 'LOBBY' ? '' : boton('menu', S.phase === 'PODIUM' ? 'Volver a los juegos' : 'Cambiar de juego'),
+      S.phase === 'REVEAL' ? (ctx.oculto ? '' : trasResultado()) : enRonda ? boton('advance', avanzar(), 'btn-principal') : '',
+      S.phase === 'LOBBY' || S.phase === 'REVEAL' ? '' : boton('menu', S.phase === 'PODIUM' ? 'Volver a los juegos' : S.plan && S.plan.mix ? 'Salir del mix' : 'Cambiar de juego'),
       S.phase === 'LOBBY' ? boton('bot', '🤖 Agregar bot') + (S.players.some((p) => p.bot) ? boton('quitarbot', 'Quitar bot') : '') : '',
-      S.phase === 'PODIUM' ? '' : boton('podium', '🏆 Ir al podio')
+      S.phase === 'PODIUM' || (S.phase === 'REVEAL' && S.plan && !S.plan.sigue) ? '' : boton('podium', '🏆 Ir al podio')
     ].join('');
     const actores = S.phase === 'READY' ? m.enRonda.filter((id) => id !== m.actor) : [];
     const mesa = S.players.filter((p) => p.joined);
@@ -128,11 +145,17 @@
       if (foco) foco.focus({ preventScroll: true });
       return;
     }
+    if (cmd === 'rondas') {
+      rondas = Number(b.dataset.n);
+      try { localStorage.setItem('ndj_rondas', rondas); } catch (e) { /* modo privado */ }
+      enlace.repintar();
+      return;
+    }
     if (cmd === 'tomar') { mandar(cmd, { action: 'tomarControl' }); return; }
 
     const jugando = !['LOBBY', 'PODIUM', 'REVEAL'].includes(S.phase);
     const delicada = cmd === 'reset' || (cmd === 'advance' && S.phase === 'ROLES')
-      || ((cmd === 'menu' || cmd === 'podium') && jugando);
+      || ((cmd === 'menu' || cmd === 'podium') && (jugando || (S.plan && S.plan.mix && S.plan.sigue)));
     if (delicada && !(confirmar.cmd === cmd && Date.now() < confirmar.hasta)) {
       confirmar = { cmd, hasta: Date.now() + 3500 };
       enlace.repintar();
@@ -144,7 +167,9 @@
     if (cmd === 'start' || cmd === 'sorpresa') {
       const game = cmd === 'start' ? b.dataset.juego : juegoAlAzar(personas(S.players), anterior);
       anterior = game;
-      mandar(`start:${game}`, orden('start', { game }), true);
+      mandar(`start:${game}`, orden('start', { game, rondas }), true);
+    } else if (cmd === 'mix') {
+      mandar(cmd, orden(cmd, { rondas }), true);
     } else if (cmd === 'sonido') {
       const que = b.dataset.que;
       const s = S.mando.sonido;

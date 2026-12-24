@@ -45,6 +45,7 @@ El QR usa la dirección donde está abierta la página, así que no sirve si abr
 Cada persona escribe su nombre y elige uno de 11 avatares al entrar desde su celular. No se repiten nombres ni avatares en la mesa. Caben 10 personas.
 
 - **De 1 a 2 personas:** los bots completan la mesa solos y se retiran cuando llegan más personas. Con **Agregar bot** sumas más a mano.
+- **Mix de juegos:** se eligen 1, 2, 3 o 5 rondas por juego y los cinco se alternan sin repetir el mismo dos veces seguidas; al final sale el podio. Un juego suelto también termina al cumplir sus rondas. Con una sola persona el mix omite Mímica.
 - **Control desde un celular:** la primera persona que entra elige juegos, avanza rondas y ajusta sonido, volumen y jugadores con el botón 🎮 Control. Puede pasarlo a otra persona; si pierde la conexión unos 25 segundos, cualquiera puede tomarlo. El botón 🎮 de la pantalla principal muestra los controles ahí, como respaldo.
 - **Una persona en computadora:** la portada ofrece jugar contra los bots con la pantalla y el celular lado a lado.
 - **Mímica** necesita 2 personas, porque alguien debe adivinar.

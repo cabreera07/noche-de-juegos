@@ -145,7 +145,7 @@
       return `<button class="btn btn-chico ${pide ? 'btn-peligro' : clase}" data-accion="${accion}">${pide ? '¿Seguro? Toca otra vez' : texto}</button>`;
     };
     let html = '';
-    if (S.phase === 'REVEAL') html += b('next', 'Siguiente ronda', 'btn-principal');
+    if (S.phase === 'REVEAL') html += b('next', S.plan && !S.plan.sigue ? 'Terminar' : 'Siguiente ronda', 'btn-principal');
     else if (etiqueta) html += b('advance', etiqueta, 'btn-principal');
     if (S.phase !== 'LOBBY') html += b('menu', S.phase === 'PODIUM' ? 'Volver a los juegos' : 'Cambiar de juego');
     if (S.phase === 'LOBBY') {
@@ -159,7 +159,9 @@
   }
 
   // ── Escenas ──
-  const cabecera = (r) => `<div class="tema"><span>${JUEGOS[S.game].icono} ${esc(JUEGOS[S.game].corto)}</span>${r && r.categoria ? `<span class="categoria">${esc(r.categoria)}</span>` : ''}</div>`;
+  const cabecera = (r) => `<div class="tema"><span>${JUEGOS[S.game].icono} ${esc(JUEGOS[S.game].corto)}</span>${r && r.categoria ? `<span class="categoria">${esc(r.categoria)}</span>` : ''}${S.plan && S.plan.total > 1 ? `<span class="ronda-n">${S.plan.sigue ? `Ronda ${S.plan.n} de ${S.plan.total}` : 'Última ronda'}</span>` : ''}</div>`;
+  /** Al ver el resultado de un mix, adelanta qué juego viene. */
+  const sigue = () => (S.phase === 'REVEAL' && S.plan && S.plan.mix ? `<p class="sigue">${S.plan.sigue ? `Sigue: ${JUEGOS[S.plan.sigue].icono} <b>${esc(JUEGOS[S.plan.sigue].corto)}</b>` : 'Sigue: 🏆 <b>el podio</b>'}</p>` : '');
   const reloj = () => '<div class="reloj" hidden><strong></strong><div class="focos" aria-hidden="true"></div></div>';
 
   function barras(conteo, destacados) {
@@ -257,6 +259,7 @@
       <div class="lobby-juegos"><h2>${titulo}</h2>${nota ? `<p class="lobby-nota">${nota}</p>` : ''}
         ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${!alcanza(k, n) ? 'disabled' : ''}>
           <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].nombre)}</strong><small>${esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
+        <button class="btn btn-principal btn-chico" data-mix ${n ? '' : 'disabled'}>🎉 Mix de juegos</button>
         <button class="btn btn-borde btn-chico" data-sorpresa ${n ? '' : 'disabled'}>🎲 Que decida la suerte</button>
       </div></div>`;
   }
@@ -280,13 +283,13 @@
 
   function pintarEscenario() {
     const base = S.r ? Object.assign({}, S.r, { respondieron: 0, esperados: 0, aciertos: 0 }) : null;
-    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil],
+    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil], S.plan,
       S.phase === 'LOBBY' || S.phase === 'PODIUM' ? S.players.map((p) => [p.id, p.nombre, p.avatar, p.joined, p.paused, p.puntos, p.bot]) : 0]);
     if (nueva !== firma) {
       firma = nueva;
       const e = $('#escenario');
       e.className = `escenario ${S.game ? `g-${S.game}` : ''} f-${S.phase}`;
-      e.innerHTML = S.phase === 'LOBBY' ? escenaLobby() : S.phase === 'PODIUM' ? escenaPodio() : ESCENAS[S.game](S.r);
+      e.innerHTML = S.phase === 'LOBBY' ? escenaLobby() : S.phase === 'PODIUM' ? escenaPodio() : ESCENAS[S.game](S.r) + sigue();
       e.scrollTop = 0;
       tictac();
     }
@@ -604,11 +607,12 @@
   function alTocar(e) {
     const el = e.target.closest('button');
     if (!el || !S || !tactil) return;
-    if (el.dataset.juego) { juegoAnterior = el.dataset.juego; enviar('start', { game: juegoAnterior }); }
+    if (el.dataset.juego) { juegoAnterior = el.dataset.juego; enviar('start', { game: juegoAnterior, rondas: 2 }); }
+    else if ('mix' in el.dataset) enviar('mix', { rondas: 2 });
     else if ('sorpresa' in el.dataset) {
       audio.sfx('dado');
       juegoAnterior = juegoAlAzar(personas(S.players), juegoAnterior);
-      enviar('start', { game: juegoAnterior });
+      enviar('start', { game: juegoAnterior, rondas: 2 });
     }
     else if (el.dataset.actor) enviar('setActor', { actor: el.dataset.actor });
     else if (el.classList.contains('atril')) enviar('toggle', { target: el.dataset.id });
