@@ -62,35 +62,19 @@ Para agregar palabras llena `categoria`, `palabra`, `pista` (lo que ve el impost
 
 Todo está incluido. Para cambiar un sonido, reemplaza su archivo conservando el nombre. Si falta alguno, el juego lo salta o usa uno sintetizado.
 
-- **Música, en `audio/musica/`:** `lobby_chill.mp3` y `tension.mp3`, compuestas para este juego.
-- **Efectos, en `audio/sfx/`:** generados con earshot, libres de uso.
-- **Voces, en `audio/voz/`:** narración de ElevenLabs. Solo faltan los nombres de tus jugadores, que son opcionales.
+- **Música, en `audio/musica/`:** una pista por juego y otra para el inicio. `inicio`, `locas`, `mimica`, `trivia`, `mas_2` e `impostor_2` se compusieron para este juego. `impostor` es de Magmi.Soundtracks y `mas` de Kodack, ambas CC0 en Freesound (475737 y 395037).
+- **Efectos, en `audio/sfx/`:** la mayoría generados con earshot. `trombon`, `latido`, `remate_2`, `grillos_2`, `risa_2`, `aplausos_2`, `festejo`, `asombro`, `rayon`, `boing`, `ding` y `brillo` vienen de una colección personal sin licencia documentada; cámbialos si vas a comercializar el juego.
+- **Voces, en `audio/voz/`:** narración de ElevenLabs.
 
-| Archivo | Texto |
-|---|---|
-| `bienvenida.mp3` | Bueno, ya dejen de ver el teléfono un rato... o bueno, solo úsenlo para entrar al link. Vamos a ver qué tanto se conocen, y qué tan mal mienten. |
-| `intro_mas_probable.mp3` | Sigue: ¿Quién es más probable que...? Voten en secreto. Aquí no hay lealtad, solo honestidad. |
-| `intro_impostor.mp3` | Toca El Impostor. Vean su pantalla sin que nadie se asome. Casi todos tienen la palabra, pero uno está improvisando por su vida. |
-| `intro_respuestas_locas.mp3` | Respuestas Locas. Lean la frase en la pantalla y elijan la carta menos peor... o la que más risa dé. |
-| `intro_mimica.mp3` | Hora de Mímica. Sin hablar y sin hacer sonidos. A ver qué tanto se dan a entender a puras señas. |
-| `intro_trivia.mp3` | Cultura general. Preguntas normales, nada imposible... en teoría. |
-| `falta_uno.mp3` | Solo falta una persona. No lo piensen tanto, voten ya. |
-| `diez_segundos.mp3` | Quedan diez segundos. Lo que salga. |
-| `tiempo_fuera.mp3` | Listo, se acabó el tiempo. El que no votó, ni modo. |
-| `todos_votaron.mp3` | Ya están todos los votos. Veamos qué pasó. |
-| `el_ganador_es.mp3` | Los puntos de esta ronda se los lleva... |
-| `empate.mp3` | Empate. No se pusieron de acuerdo en nada. |
-| `impostor_atrapado.mp3` | Lo atraparon. Honestamente, estuvo bastante obvio. |
-| `impostor_gana.mp3` | Los engañó a todos. El impostor se lleva los puntos, y ustedes... ni cerca estuvieron. |
-| `ronda_perfecta.mp3` | Bien ahí. Eso sí estuvo bueno. |
-| `nadie_acerto.mp3` | Nadie le atinó. Qué nivel el de esta mesa... mejor pasemos a la siguiente. |
-| `cambio_lider.mp3` | Ojo, cambió el primer lugar. |
-| `comentario_1.mp3` | Mucho silencio por aquí... alguien está escondiendo algo. |
-| `comentario_2.mp3` | Tranquilos, es solo un juego... no se vayan a enojar por unos puntos. |
-| `comentario_3.mp3` | Mmm... interesante decisión. Muy interesante. |
-| `podio_final.mp3` | Se acabó el juego. Después de varias traiciones y respuestas bastante cuestionables, el primer lugar de la noche es para... |
-| `despedida.mp3` | Listo, se cierra el marcador. Buena partida... ya pueden volver a sus vidas normales. |
-| `nombre_ana.mp3`, `nombre_joseluis.mp3`... | Solo el nombre de cada jugador, en minúsculas, sin tildes ni espacios |
+### Cuándo habla el narrador
+
+Lo decide `js/director.js`: como máximo interviene una vez por ronda y muchas rondas se queda callado. La presentación completa de cada juego suena solo la primera vez. Para que hable más o menos, cambia la lista `turno`: cada `'nada'` es una ronda en silencio.
+
+Si grabas otra voz, conserva los nombres de archivo (los textos completos están en `TEXTO`, dentro de `js/director.js`):
+
+`bienvenida`, `intro_mas`, `intro_mas_corta`, `lealtad`, `intro_impostor`, `intro_impostor_corta`, `improvisando`, `intro_locas`, `intro_locas_corta`, `intro_mimica`, `intro_mimica_corta`, `intro_trivia`, `intro_trivia_corta`, `falta_uno`, `voten_ya`, `diez_segundos`, `diez_segundos_largo`, `tiempo_fuera`, `tiempo_fuera_largo`, `todos_votaron`, `veamos`, `el_ganador_es`, `empate`, `empate_corto`, `atrapado`, `atrapado_corto`, `impostor_gana`, `impostor_gana_corto`, `ni_cerca`, `ronda_perfecta`, `estuvo_bueno`, `nadie_acerto`, `nadie_acerto_corto`, `que_nivel`, `cambio_lider`, `comentario_silencio`, `escondiendo`, `comentario_tranquilos`, `interesante`, `muy_interesante`, `podio_final`, `despedida`.
+
+Opcional: `nombre_ana.mp3`, `nombre_joseluis.mp3`... con el nombre de cada jugador, en minúsculas, sin tildes ni espacios.
 
 ## Contenido propio
 

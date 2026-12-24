@@ -4,11 +4,11 @@
 
   const CFG = window.CONFIG;
   const JUEGOS = {
-    mas: { nombre: '¿Quién es más probable que...?', corto: 'Más probable', icono: '👉', nota: 'Voten en secreto por alguien de la mesa', intro: 'intro_mas_probable.mp3' },
-    impostor: { nombre: 'El Impostor', corto: 'El Impostor', icono: '🎭', nota: 'Todos saben la palabra menos uno', intro: 'intro_impostor.mp3' },
-    locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Completen la frase con su peor carta', intro: 'intro_respuestas_locas.mp3' },
-    mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas', intro: 'intro_mimica.mp3' },
-    trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj', intro: 'intro_trivia.mp3' }
+    mas: { nombre: '¿Quién es más probable que...?', corto: 'Más probable', icono: '👉', nota: 'Voten en secreto por alguien de la mesa' },
+    impostor: { nombre: 'El Impostor', corto: 'El Impostor', icono: '🎭', nota: 'Todos saben la palabra menos uno' },
+    locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Completen la frase con su peor carta' },
+    mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas' },
+    trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj' }
   };
 
   const $ = (sel, raiz) => (raiz || document).querySelector(sel);

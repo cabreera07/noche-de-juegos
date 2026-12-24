@@ -15,7 +15,7 @@
   let vozActual = null;
   let cola = Promise.resolve();
   let hablando = 0;
-  const GOLPE_REDOBLE = 2;     // segundos hasta el golpe final de redoble.mp3
+  let corte = false;           // silencio dramático antes de revelar
   const buffers = new Map();   // ruta -> Promise<AudioBuffer|null>
 
   function desbloquear() {
@@ -66,11 +66,19 @@
   // ── Música ──
   function volumenMusica() {
     if (!ctx) return;
-    const v = !musicaOn ? 0 : hablando ? CFG.VOLUMEN_MUSICA_VOZ : CFG.VOLUMEN_MUSICA;
+    const v = !musicaOn || corte ? 0 : hablando ? CFG.VOLUMEN_MUSICA_VOZ : CFG.VOLUMEN_MUSICA;
     busMusica.gain.cancelScheduledValues(ctx.currentTime);
-    busMusica.gain.setTargetAtTime(v, ctx.currentTime, hablando ? 0.12 : 0.45);
+    busMusica.gain.setTargetAtTime(v, ctx.currentTime, corte ? 0.08 : hablando ? 0.12 : 0.6);
     // Los efectos también ceden un poco para que se entienda al narrador.
     busEfectos.gain.setTargetAtTime(hablando ? 0.5 : 1, ctx.currentTime, 0.1);
+  }
+
+  /** Corta la música en seco para el suspenso, o la deja volver poco a poco. */
+  function cortarMusica(si) { corte = si; volumenMusica(); }
+
+  /** Acelera un poco la pista cuando el tiempo se acaba. */
+  function apurar(si) {
+    if (pista) pista.fuente.playbackRate.setTargetAtTime(si ? 1.08 : 1, ctx.currentTime, 0.6);
   }
 
   async function musica(nombre) {
@@ -83,6 +91,7 @@
       vieja.gan.gain.setTargetAtTime(0, ctx.currentTime, 0.4);
       setTimeout(() => { try { vieja.fuente.stop(); } catch (e) { /* ya paró */ } }, 2000);
       pista = null;
+      buffers.delete(`audio/musica/${vieja.nombre}`); // en memoria solo la pista que suena
     }
     if (!buf) return;
     const fuente = ctx.createBufferSource();
@@ -97,38 +106,47 @@
   }
 
   // ── Voces ──
-  function reproducir(buf) {
+  function reproducir(buf, espera = 0) {
     return new Promise((ok) => {
       const f = ctx.createBufferSource();
       f.buffer = buf;
       f.connect(busVoz);
       f.onended = ok;
       vozActual = f;
-      f.start();
+      f.start(ctx.currentTime + espera);
       // Respaldo por si Safari no dispara onended tras una interrupción.
-      setTimeout(ok, buf.duration * 1000 + 1500);
+      setTimeout(ok, (buf.duration + espera) * 1000 + 1500);
     });
   }
 
-  /** Agrega clips a la cola. Los que no existen se saltan. Se resuelve al terminar los suyos. */
-  function playVoiceSequence(filesArray) {
+  /**
+   * Agrega clips a la cola. Los que no existen se saltan.
+   * "espera" retrasa el primero (ms) y "alEmpezar" se llama justo cuando suena.
+   * Se resuelve al terminar los suyos, con true si algo sonó.
+   */
+  function playVoiceSequence(filesArray, { espera = 0, alEmpezar } = {}) {
     const turno = turnoVoz;
     const archivos = (filesArray || []).filter(Boolean);
-    if (!ctx || !vocesOn || !archivos.length) return Promise.resolve();
+    if (!ctx || !vocesOn || !archivos.length) return Promise.resolve(false);
     archivos.forEach((a) => cargar(`audio/voz/${a}`));
     cola = cola.then(async () => {
+      let sono = false;
+      if (espera) await new Promise((ok) => setTimeout(ok, espera));
       for (const a of archivos) {
-        if (turno !== turnoVoz || !vocesOn) return;
+        if (turno !== turnoVoz || !vocesOn) return sono;
         const buf = await cargar(`audio/voz/${a}`);
         if (!buf || turno !== turnoVoz || !vocesOn) continue;
         hablando++;
         volumenMusica();
+        sono = true;
+        if (alEmpezar) { alEmpezar(); alEmpezar = null; }
         await reproducir(buf);
         hablando--;
         // Pequeña espera para no subir y bajar la música entre clips seguidos.
         setTimeout(volumenMusica, 150);
       }
-    }).catch(() => {});
+      return sono;
+    }).catch(() => false);
     return cola;
   }
 
@@ -215,22 +233,33 @@
     carta: { archivos: ['carta_1', 'carta_2', 'carta_3'] },
     dado: { archivos: ['dado'] },
     silbato: { archivos: ['silbato'] },
-    redoble: { archivos: ['redoble'], respaldo: 'redoble', arg: GOLPE_REDOBLE },
+    redoble: { archivos: ['redoble'], respaldo: 'redoble', arg: 2 },
     golpe: { archivos: ['golpe'] },
     fanfarria: { archivos: ['fanfarria'], respaldo: 'fanfarria' },
     acierto: { archivos: ['acierto'], respaldo: 'acierto' },
     buzzer: { archivos: ['buzzer'], respaldo: 'buzzer' },
     impostor: { archivos: ['impostor'], respaldo: 'buzzer' },
     publico: { archivos: ['publico'], respaldo: 'aplausos' },
-    risa: { archivos: ['risa'], respaldo: 'pop' },
-    aplausos: { archivos: ['aplausos'], respaldo: 'aplausos' },
-    grillos: { archivos: ['grillos'], respaldo: 'grillos' },
-    remate: { archivos: ['remate'], respaldo: 'remate' }
+    risa: { archivos: ['risa', 'risa_2'], respaldo: 'pop' },
+    aplausos: { archivos: ['aplausos', 'aplausos_2'], respaldo: 'aplausos' },
+    grillos: { archivos: ['grillos', 'grillos_2'], respaldo: 'grillos' },
+    remate: { archivos: ['remate', 'remate_2'], respaldo: 'remate' },
+    latido: { archivos: ['latido'] },
+    trombon: { archivos: ['trombon'], respaldo: 'buzzer' },
+    festejo: { archivos: ['festejo'], respaldo: 'aplausos' },
+    asombro: { archivos: ['asombro'] },
+    rayon: { archivos: ['rayon'], respaldo: 'buzzer' },
+    boing: { archivos: ['boing'], respaldo: 'pop' },
+    ding: { archivos: ['ding'], respaldo: 'acierto' },
+    brillo: { archivos: ['brillo'], respaldo: 'acierto' }
   };
   const tomas = {};
 
-  /** Reproduce un efecto, opcionalmente dentro de "en" segundos. */
-  async function sfx(nombre, en = 0) {
+  // Los sonidos que se repiten mucho cambian un poco de tono para no cansar.
+  const VARIAN = ['tic', 'entra', 'respuesta', 'carta', 'ronda', 'risa', 'aplausos', 'remate'];
+
+  /** Reproduce un efecto: dentro de "en" segundos, "desde" un punto del archivo y a cierto "tono". */
+  async function sfx(nombre, { en = 0, desde = 0, tono: altura = 1 } = {}) {
     if (!ctx || ctx.state !== 'running') return;
     const cuando = ctx.currentTime + en;
     const e = EFECTOS[nombre];
@@ -242,15 +271,16 @@
     if (buf) {
       const f = ctx.createBufferSource();
       f.buffer = buf;
+      f.playbackRate.value = altura * (VARIAN.includes(nombre) ? 0.95 + Math.random() * 0.1 : 1);
       f.connect(busEfectos);
-      f.start(Math.max(cuando, ctx.currentTime));
+      f.start(Math.max(cuando, ctx.currentTime), desde);
     } else if (e.respaldo) {
-      SFX[e.respaldo](nombre === 'tic' ? n % 2 : e.arg);
+      SFX[e.respaldo](nombre === 'tic' ? n % 2 : e.arg && e.arg - desde);
     }
   }
 
   window.NDJ.audio = {
-    GOLPE_REDOBLE, desbloquear, musica, sfx, playVoiceSequence, callarVoces,
+    desbloquear, musica, cortarMusica, apurar, sfx, playVoiceSequence, callarVoces,
     alternarMusica() { musicaOn = !musicaOn; volumenMusica(); return musicaOn; },
     alternarVoces() { vocesOn = !vocesOn; if (!vocesOn) callarVoces(); return vocesOn; }
   };

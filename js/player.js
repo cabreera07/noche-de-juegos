@@ -4,7 +4,8 @@
 
   const { JUEGOS, $, $$, esc, completar, toast, ahora, api } = window.NDJ;
   const CLAVE = 'ndj_jugador';
-  const RETRASO_RESULTADO = 5500; // deja que la pantalla principal revele primero
+  const RETRASO_PODIO = 13500;
+  const RETRASO_RESULTADO = 6500; // deja que la pantalla principal revele primero
 
   let yo = leerGuardado();
   let S = null;
@@ -13,6 +14,7 @@
   let envio = null;             // { k, valor } respuesta enviada y aún sin confirmar
   let palabra = { rid: 0, idx: 0, hechas: 0 };
   let colaPalabras = Promise.resolve();
+  let podioEn = 0;
   let reveladoEn = { k: '', en: 0 };
   let puntosVistos = null;
   let uniendo = false;
@@ -173,6 +175,7 @@
     const r = S.r;
     if (S.phase === 'LOBBY') return mensaje('🎉', 'Ya estás dentro', 'El anfitrión elige el juego en la pantalla principal.');
     if (S.phase === 'PODIUM') {
+      if (Date.now() < podioEn) return mensaje('🥁', 'Y el primer lugar es para...', 'Mira la pantalla principal.');
       const lugar = S.players.filter((p) => p.puntos > jugador(yo.id).puntos).length + 1;
       return mensaje(['🥇', '🥈', '🥉'][lugar - 1] || '🎈', `Quedaste en ${lugar}.º lugar`, `${jugador(yo.id).puntos} puntos.`);
     }
@@ -289,6 +292,10 @@
   function alCambiar(nuevo) {
     if (nuevo.yo.id !== yo.id) return;
     if (!nuevo.yo.existe) { reingresar(); return; }
+    if (S && S.phase !== 'PODIUM' && nuevo.phase === 'PODIUM' && nuevo.players.some((p) => p.puntos)) {
+      podioEn = Date.now() + RETRASO_PODIO;
+      setTimeout(pintar, RETRASO_PODIO + 30);
+    }
     S = nuevo;
     if (!S.yo.joined) unirse();
     const k = clave();

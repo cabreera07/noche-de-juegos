@@ -2,9 +2,10 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, $, $$, esc, esperar, completar, toast, ahora, api, audio } = window.NDJ;
+  const { JUEGOS, $, $$, esc, esperar, completar, toast, ahora, api, audio, director } = window.NDJ;
   const MEDALLAS = ['🥇', '🥈', '🥉'];
-  const COMENTARIOS = ['comentario_1.mp3', 'comentario_2.mp3', 'comentario_3.mp3'];
+  // Cada juego tiene su música; con dos pistas se alternan.
+  const PISTAS = { inicio: ['inicio'], mas: ['mas', 'mas_2'], impostor: ['impostor', 'impostor_2'], locas: ['locas'], mimica: ['mimica'], trivia: ['trivia'] };
 
   let S = null;              // último estado recibido
   let sync = null;
@@ -14,6 +15,8 @@
   let suspenso = false;      // mientras dura el redoble no se adelantan los puntos
   let puntosVistos = null;
   let ultimoJuego = null;
+  let ambiente = '';          // qué música está puesta
+  const sonoReaccion = {};
   let juegoAnterior = '';
   let mostrado = false;      // el show ya empezó (audio desbloqueado)
   let ocupado = false;
@@ -35,16 +38,26 @@
   const ficha = (id, extra = '') => `<span class="ficha" style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b>${esc(jugador(id).nombre)}${extra}</span>`;
   const clave = (s) => `${s.rid}:${s.phase}`;
 
+  function subtitulo(texto) {
+    const el = $('#narrador');
+    el.textContent = texto;
+    el.classList.remove('entra');
+    void el.offsetWidth;
+    el.classList.add('entra');
+  }
+
   function narrar(evento, vars = {}) {
     // Se descartan las frases a las que les falte algún dato.
     const opciones = (frases[evento] || []).filter((t) => (t.match(/\{(\w+)\}/g) || []).every((v) => vars[v.slice(1, -1)] !== undefined));
     if (!opciones.length) return;
     const t = opciones[Math.floor(Math.random() * opciones.length)];
-    const el = $('#narrador');
-    el.textContent = t.replace(/\{(\w+)\}/g, (_, v) => vars[v]);
-    el.classList.remove('entra');
-    void el.offsetWidth;
-    el.classList.add('entra');
+    subtitulo(t.replace(/\{(\w+)\}/g, (_, v) => vars[v]));
+  }
+
+  function ambientar(donde) {
+    if (ambiente === donde) return;
+    ambiente = donde;
+    audio.musica(`${director.sacar(`pista_${donde}`, PISTAS[donde])}.mp3`);
   }
 
   async function enviar(action, extra = {}) {
@@ -283,8 +296,8 @@
     const marca = `${S.rid}:${seg}`;
     if (marca === ultimoSegundo) return;
     ultimoSegundo = marca;
-    if (seg <= 10 && seg > 0) audio.sfx('tic');
-    if (seg === 10 && mostrado) audio.playVoiceSequence(['diez_segundos.mp3']);
+    if (seg <= 5 && seg > 0) audio.sfx('tic');
+    if (seg === 10 && mostrado) { audio.apurar(true); director.decir('espera', 'diez'); }
     if (seg === 0) setTimeout(() => sync.ya(), 900); // el servidor cierra la fase al vencer
   }
 
@@ -306,97 +319,127 @@
 
   function anunciarFase() {
     const r = S.r;
-    audio.musica(S.game === 'impostor' ? 'tension.mp3' : 'lobby_chill.mp3');
+    audio.cortarMusica(false);
+    audio.apurar(false);
+    ambientar(S.phase === 'LOBBY' ? 'inicio' : S.game);
     if (S.phase === 'LOBBY') { ultimoJuego = null; narrar('lobby'); return; }
-    if (S.phase === 'PODIUM') { ultimoJuego = null; anunciarPodio(); return; }
 
+    let entrarRonda = null;
     const inicial = !['VOTING', 'ACTING'].includes(S.phase) || S.game === 'mas';
     if (inicial) {
       audio.callarVoces();
       audio.sfx('ronda');
-      if (ultimoJuego !== S.game) audio.playVoiceSequence([JUEGOS[S.game].intro]);
+      const cambio = ultimoJuego !== S.game;
+      if (cambio && S.game === 'locas') audio.sfx('boing', { en: 0.25 });
+      if (cambio && S.game === 'trivia') audio.sfx('ding', { en: 0.25 });
       ultimoJuego = S.game;
+      entrarRonda = () => director.ronda(S.game, cambio);
     }
     if (S.phase === 'ACTING') audio.sfx('silbato');
-    if (S.game === 'locas' && S.phase === 'VOTING') S.r.respuestas.slice(0, 6).forEach((_, i) => audio.sfx('carta', i * 0.09));
+    if (S.game === 'locas' && S.phase === 'VOTING') S.r.respuestas.slice(0, 6).forEach((_, i) => audio.sfx('carta', { en: i * 0.09 }));
     if (S.game === 'impostor') narrar(S.phase === 'ROLES' ? 'impostor_inicio' : 'impostor_voto', vars(r));
     else if (S.game === 'locas' && S.phase === 'VOTING') narrar('locas_voto');
     else if (S.game === 'mimica') narrar('mimica_inicio', vars(r));
     else narrar('esperando_varios');
+    // La voz va al final para que su subtítulo no lo tape la frase escrita.
+    if (entrarRonda) entrarRonda();
+  }
+
+  function telonSuspenso() {
+    const e = $('#escenario');
+    e.className = `escenario ${S.game ? `g-${S.game}` : ''} f-SUSPENSO`;
+    e.innerHTML = '<div class="suspenso" aria-label="Revelando"><i></i><i></i><i></i></div>';
+    firma = '';
+    $('#narrador').textContent = '';
   }
 
   async function anunciarResultado(k) {
     const x = S.r.res;
     const vigente = () => S && clave(S) === k;
-    const e = $('#escenario');
-    e.className = `escenario g-${S.game} f-SUSPENSO`;
-    e.innerHTML = '<div class="suspenso" aria-label="Revelando"><i></i><i></i><i></i></div>';
-    firma = '';
-    $('#narrador').textContent = '';
+    telonSuspenso();
+    const hayPuntos = x.ganadores.length > 0;
+    const unGanador = x.ganadores.length === 1 && ['mas', 'locas', 'trivia'].includes(S.game);
+    audio.callarVoces();
+    audio.apurar(false);
+    audio.cortarMusica(true);
     if (x.motivo === 'tiempo') { audio.sfx('silbato'); await esperar(600); }
-    if (x.motivo === 'todos') await Promise.race([audio.playVoiceSequence(['todos_votaron.mp3']), esperar(6000)]);
-    else if (x.motivo === 'tiempo' && S.game === 'trivia') await Promise.race([audio.playVoiceSequence(['tiempo_fuera.mp3']), esperar(6000)]);
+    // Antes del redoble: a veces anuncia, y el nombre aparece justo en el golpe.
+    const anuncio = unGanador && director.sacar('anuncio', [true, false]) ? 'ganador'
+      : x.motivo === 'todos' ? 'todos'
+      : x.motivo !== 'tiempo' ? '' : ['trivia', 'mimica'].includes(S.game) ? 'tiempo_corto' : 'tiempo';
+    const dijo = anuncio ? await Promise.race([director.decir('antes', anuncio), esperar(6000)]) : false;
     if (!vigente()) return;
-    audio.sfx('redoble');
-    await esperar(audio.GOLPE_REDOBLE * 1000);
+    await esperar(director.suspenso(S.game, dijo));
     if (!vigente()) return;
 
     suspenso = false;
     pintar();
-    const hayPuntos = x.ganadores.length > 0;
-    if (S.game === 'impostor' && hayPuntos && !x.atrapado) audio.sfx('impostor');
-    else if (hayPuntos) { audio.sfx('golpe'); audio.sfx('fanfarria', 0.25); }
-    else audio.sfx('buzzer');
-
     const v = vars(S.r);
     const victoria = x.ganadores.length > 1 ? 'victoria_varios' : 'victoria_ronda';
-    const premio = ['el_ganador_es.mp3', ...x.ganadores.slice(0, 3).map((id) => jugador(id).audio)];
-    let voces = [];
+    let final = hayPuntos ? 'gana' : 'pierde';
+    let momento = hayPuntos ? '' : 'nadie';
+    let especial = 0;
     if (S.game === 'impostor') {
-      voces = x.anulada ? [] : [...(x.expulsado ? [] : ['empate.mp3']), x.atrapado ? 'impostor_atrapado.mp3' : 'impostor_gana.mp3'];
+      if (!x.anulada) {
+        final = x.atrapado ? 'gana' : 'impostor';
+        momento = x.atrapado ? 'atrapado' : 'impostor_gana';
+        especial = 0.4;
+      } else momento = '';
       narrar(x.anulada ? 'sin_votos' : x.atrapado ? 'impostor_atrapado' : 'impostor_gana', v);
-    } else if (S.game === 'mas') {
-      voces = x.top.length > 1 ? ['empate.mp3'] : hayPuntos ? premio : [];
-      narrar(!x.top.length ? 'sin_votos' : x.top.length > 1 ? 'empate' : victoria, v);
-    } else if (S.game === 'locas') {
-      voces = x.ganadores.length > 1 ? ['empate.mp3'] : hayPuntos ? premio : [];
-      narrar(!hayPuntos ? 'sin_votos' : x.ganadores.length > 1 ? 'empate' : victoria, v);
+    } else if (S.game === 'mas' || S.game === 'locas') {
+      const empate = (S.game === 'mas' ? x.top : x.ganadores).length > 1;
+      if (empate) { final = 'empate'; momento = 'empate'; }
+      else momento = hayPuntos ? (S.game === 'mas' ? 'comentar' : 'bien') : '';
+      narrar(empate ? 'empate' : hayPuntos ? victoria : 'sin_votos', v);
     } else if (S.game === 'mimica') {
       const n = x.palabras.length;
-      voces = [n >= 5 ? 'ronda_perfecta.mp3' : n ? '' : 'nadie_acerto.mp3'];
+      final = n ? 'gana' : 'pierde';
+      momento = n >= 5 ? 'bien' : n ? '' : 'nadie';
       narrar('mimica_fin', Object.assign(v, { total: `${n} ${n === 1 ? 'palabra' : 'palabras'}` }));
     } else {
-      const todos = x.acertaron.length === S.r.jugadores.length;
-      voces = !hayPuntos ? ['nadie_acerto.mp3'] : todos ? ['ronda_perfecta.mp3'] : premio;
+      if (hayPuntos && x.acertaron.length === S.r.jugadores.length) momento = 'bien';
       narrar(hayPuntos ? victoria : 'trivia_fail', v);
     }
+    const espera = director.remate(final);
+    if (dijo && anuncio === 'ganador') audio.playVoiceSequence([jugador(x.ganadores[0]).audio]);
+    await esperar(espera);
+    if (!vigente()) return;
     if (x.cambioLider) {
-      voces.push('cambio_lider.mp3');
-      setTimeout(() => { if (vigente()) narrar('cambio_lider', { lider: jugador(x.lider).nombre }); }, 5000);
+      narrar('cambio_lider', { lider: jugador(x.lider).nombre });
+      if (await director.decir('resultado', 'cambio_lider', 0.4)) momento = '';
     }
-    // El narrador entra cuando ya sonó lo principal de la fanfarria.
-    await esperar(1500);
-    if (vigente()) audio.playVoiceSequence(voces);
+    if (momento && vigente()) await director.decir('resultado', momento, especial);
+    if (vigente()) audio.cortarMusica(false);
   }
 
-  async function anunciarPodio() {
+  async function anunciarPodio(k) {
     const o = orden();
+    const vigente = () => S && clave(S) === k;
     audio.callarVoces();
-    if (!o.length || !o[0].puntos) return;
+    ultimoJuego = null;
+    if (!o.length || !o[0].puntos) { suspenso = false; ambientar('inicio'); audio.cortarMusica(false); return; }
     const primeros = o.filter((p) => p.puntos === o[0].puntos);
-    const k = clave(S);
+    // El primer lugar no se ve hasta que el narrador termina la frase y cae el golpe.
+    telonSuspenso();
+    audio.apurar(false);
+    audio.cortarMusica(true);
+    await director.voz('podio_final');
+    if (!vigente()) return;
+    await esperar(director.suspenso('podio', true));
+    if (!vigente()) return;
+    suspenso = false;
+    pintar();
     narrar('podio', { ganador: nombres(primeros.map((p) => p.id)) });
-    audio.sfx('golpe');
-    audio.sfx('fanfarria', 0.25);
-    audio.sfx('publico', 1);
+    audio.sfx('fanfarria');
+    audio.sfx('publico', { en: 0.6 });
     confeti();
-    await esperar(2800);
-    if (clave(S) !== k) return;
-    await audio.playVoiceSequence(['podio_final.mp3', ...primeros.map((p) => p.audio)]);
-    if (clave(S) !== k) return;
-    audio.sfx('aplausos');
-    await esperar(9000);
-    if (clave(S) === k) audio.playVoiceSequence(['despedida.mp3']);
+    audio.playVoiceSequence(primeros.map((p) => p.audio), { espera: 900 });
+    await esperar(5500);
+    if (!vigente()) return;
+    ambientar('inicio');
+    audio.cortarMusica(false);
+    await esperar(8000);
+    if (vigente()) director.voz('despedida');
   }
 
   function procesarFase() {
@@ -405,6 +448,7 @@
     faseVista = k;
     if (S.phase !== 'PODIUM') pararConfeti();
     if (S.phase === 'REVEAL') { suspenso = true; anunciarResultado(k); }
+    else if (S.phase === 'PODIUM') { suspenso = true; anunciarPodio(k); }
     else { suspenso = false; anunciarFase(); }
   }
 
@@ -417,16 +461,16 @@
     if (comentario.clave !== k) comentario = { clave: k, en: Date.now() + 22000 };
     if (faltan.length === 1 && S.r.esperados.length > 1) {
       if (!faltaUno.desde) faltaUno.desde = Date.now();
-      if (!faltaUno.dicho && Date.now() - faltaUno.desde > 4000) {
+      if (!faltaUno.dicho && Date.now() - faltaUno.desde > 6000) {
         faltaUno.dicho = true;
         comentario.en = Date.now() + 25000;
         narrar('esperando_uno', { pendiente: jugador(faltan[0]).nombre });
-        if (S.game !== 'trivia') audio.playVoiceSequence(['falta_uno.mp3']);
+        if (S.game !== 'trivia') director.decir('espera', 'falta_uno');
       }
     }
     if (S.game !== 'trivia' && faltan.length && Date.now() > comentario.en) {
       comentario.en = Date.now() + 45000;
-      audio.playVoiceSequence([COMENTARIOS[Math.floor(Math.random() * COMENTARIOS.length)]]);
+      director.decir('espera', { mas: 'espera_mas', impostor: 'espera_impostor' }[S.game] || 'espera');
     }
   }
 
@@ -437,7 +481,8 @@
       if (reaccionesVistas.has(x.k)) return;
       reaccionesVistas.add(x.k);
       if (primeraLectura || !SONIDO[x.e]) return;
-      audio.sfx(SONIDO[x.e]);
+      // Muchas reacciones iguales seguidas suenan una sola vez.
+      if (Date.now() - (sonoReaccion[x.e] || 0) > 1500) { sonoReaccion[x.e] = Date.now(); audio.sfx(SONIDO[x.e]); }
       for (let i = 0; i < 5; i++) {
         const el = document.createElement('div');
         el.className = 'flota';
@@ -510,7 +555,8 @@
       const entro = S.players.some((p) => p.joined && !antes.players.some((q) => q.id === p.id && q.joined));
       const respondio = S.r && antes.r && clave(S) === clave(antes) && S.r.respondieron.length > antes.r.respondieron.length;
       if (entro && S.phase === 'LOBBY') audio.sfx('entra');
-      else if (respondio) audio.sfx('respuesta');
+      // El tono sube conforme se completa la mesa.
+      else if (respondio) audio.sfx('respuesta', { tono: 0.9 + 0.35 * (S.r.respondieron.length / Math.max(1, S.r.esperados.length)) });
     }
     if (S.avisoHoja && !(antes && antes.avisoHoja)) toast('Los puntos siguen en pantalla, pero no se pudieron guardar en la hoja. Revisa que existan Jugadores e Historial.');
     procesarFase();
@@ -523,12 +569,12 @@
     mostrado = true;
     $('#telon').hidden = true;
     window.NDJ.mantenerDespierto();
-    audio.musica('lobby_chill.mp3');
-    if (!S) return;
+    director.alHablar(subtitulo);
+    if (!S) { ambientar('inicio'); return; }
     // Al recargar en plena revelación se muestra el resultado sin repetir el suspenso.
-    if (S.phase === 'REVEAL') { faseVista = clave(S); ultimoJuego = S.game; return; }
-    if (S.phase === 'LOBBY') audio.playVoiceSequence(['bienvenida.mp3']);
+    if (S.phase === 'REVEAL') { faseVista = clave(S); ultimoJuego = S.game; ambientar(S.game); return; }
     procesarFase();
+    if (S.phase === 'LOBBY') director.bienvenida();
   }
 
   function alTocar(e) {
