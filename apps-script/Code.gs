@@ -362,6 +362,7 @@ function accionHost_(st, b) {
       st.players.forEach(function (p) { p.puntos = 0; });
       st.game = null; st.phase = 'LOBBY'; st.r = null; st.podio = null;
       st.ronda = 0; st.rid++; st.ultimoActor = null; st.paused = [];
+      st.joined = []; // los celulares que sigan abiertos se vuelven a unir solos
       pendientes_.push(function () {
         escribirPuntos_(st.players);
         hoja_('Historial').appendRow([new Date(), MARCA_PARTIDA, '', '']);

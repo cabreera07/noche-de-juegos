@@ -6,7 +6,7 @@ Cinco juegos de fiesta para 3 a 10 personas: una pantalla central (iPad, TV o la
 
 - La hoja **Noche de Juegos** está creada en tu Google Drive, con el script vinculado y desplegado.
 - La URL del Web App ya está en `js/config.js`.
-- Falta autorizar el script una sola vez: ver el paso 2.
+- El script ya está autorizado y el juego está publicado en https://cabreera07.github.io/noche-de-juegos/
 
 ## Instalación desde cero
 
@@ -43,6 +43,8 @@ El QR usa la dirección donde está abierta la página, así que no sirve si abr
 ## Tus jugadores
 
 Edita la pestaña `Jugadores`: nombre, emoji y archivo de voz. Para agregar personas añade filas (`p5`, `p6`... hasta 10) y toca **Actualizar jugadores** en el lobby.
+
+Al empezar otra noche, toca **Reiniciar partida**: pone los puntos en cero y saca a quienes ya no están. Los celulares abiertos vuelven a entrar solos.
 
 Juegan quienes hayan entrado desde su celular. Si a alguien se le apaga el teléfono, toca su nombre en el marcador para ponerlo en pausa; tócalo otra vez para reincorporarlo. El botón amarillo siempre fuerza el avance de la fase.
 
