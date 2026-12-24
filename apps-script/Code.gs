@@ -122,7 +122,8 @@ function cargar_() {
   let texto = '';
   for (let i = 0; i < partes; i++) texto += props['ST_' + i] || '';
   try {
-    return JSON.parse(texto);
+    // Completa los campos que falten si la partida empezó con una versión anterior.
+    return Object.assign({ cartasUsadas: [], joined: [], paused: [] }, JSON.parse(texto));
   } catch (err) {
     console.error('Estado ilegible, se crea uno nuevo desde la hoja.');
     return estadoNuevo_();
