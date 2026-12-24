@@ -21,6 +21,8 @@ const COOLDOWN_REACCION_MS = 2000;
 const MARGEN_INICIO_MS = 1500;   // compensa lo que tarda la ronda en llegar a los celulares
 const MARGEN_CIERRE_MS = 800;    // tolera respuestas enviadas en el último instante
 const DURACION_MS = { impostor: 180000, mimica: 60000, trivia: 25000 };
+const AVANCE_MIX_MS = 18000;     // suspenso (unos 8 s) más 10 s para ver el resultado
+const REANUDAR_MIX_MS = 5000;
 const EMOJIS = ['😂', '🥁', '🦗', '👏'];
 const MARCA_PARTIDA = 'PARTIDA_NUEVA';
 const VERSION_CONTENIDO = '2';
@@ -176,7 +178,31 @@ function leerEstado_() {
       else return false;
     });
   }
+  if (tocaSeguir_(st)) st = seguirMix_();
   return st;
+}
+
+/** En un mix, el resultado pasa solo a la siguiente ronda (o al podio). */
+function tocaSeguir_(st) {
+  return !!(st.phase === 'REVEAL' && st.plan && st.plan.mix && st.r && st.r.sigueEn && Date.now() > st.r.sigueEn);
+}
+
+function seguirMix_() {
+  try {
+    return mutar_(function (s) {
+      if (!tocaSeguir_(s)) return false;
+      return accionHost_(s, { action: 'next', rid: s.rid, phase: s.phase });
+    });
+  } catch (err) {
+    if (err && err.ocupado) throw err;
+    // Si la ronda no se pudo preparar, queda en pausa: quien tiene el control verá el motivo al tocar Sigue.
+    console.error(err && err.stack ? err.stack : err);
+    return mutar_(function (s) {
+      if (!tocaSeguir_(s)) return false;
+      s.r.sigueEn = null;
+      s.r.pausa = true;
+    });
+  }
 }
 
 function vencido_(st) {
@@ -415,6 +441,11 @@ function accionHost_(st, b) {
       }
       iniciarRonda_(st);
       return;
+    case 'pausa':
+      if (!vigente || st.phase !== 'REVEAL' || !st.plan || !st.plan.mix) return false;
+      st.r.pausa = !!b.valor;
+      st.r.sigueEn = b.valor ? null : Date.now() + REANUDAR_MIX_MS;
+      return;
     case 'advance':
       if (!vigente || !st.r || st.phase === 'REVEAL') return false;
       avanzar_(st, 'manual');
@@ -637,6 +668,9 @@ function colaMix_(st, vueltas) {
     if (cola.length && vuelta[0] === cola[cola.length - 1]) vuelta.push(vuelta.shift());
     cola = cola.concat(vuelta);
   }
+  // La última vale doble: no puede ser Mímica, donde solo suma quien actúa.
+  const u = cola.length - 1;
+  if (cola[u] === 'mimica') { cola[u] = cola[u - 1]; cola[u - 1] = 'mimica'; }
   return cola;
 }
 
@@ -652,7 +686,16 @@ function siguienteDelPlan_(st) {
 function vistaPlan_(st) {
   if (!st.plan || !st.r) return null;
   const i = siguienteDelPlan_(st);
-  return { mix: st.plan.mix, n: st.plan.i + 1, total: st.plan.cola.length, sigue: i < 0 ? null : st.plan.cola[i] };
+  return {
+    mix: st.plan.mix, n: st.plan.i + 1, total: st.plan.cola.length, sigue: i < 0 ? null : st.plan.cola[i],
+    doble: esDoble_(st, st.plan.i), sigueDoble: esDoble_(st, i),
+    sigueEn: st.r.sigueEn || null, pausa: !!st.r.pausa
+  };
+}
+
+/** La última ronda de un mix vale doble. */
+function esDoble_(st, i) {
+  return !!st.plan && st.plan.mix && i === st.plan.cola.length - 1;
 }
 
 function iniciarRonda_(st) {
@@ -832,6 +875,7 @@ function cerrarRonda_(st, motivo) {
     if (res.rapido) sumar(res.rapido, 50);
   }
 
+  if (esDoble_(st, st.plan && st.plan.i)) Object.keys(puntos).forEach(function (id) { puntos[id] *= 2; });
   const liderAntes = lider_(st.players);
   st.players.forEach(function (p) { p.puntos += puntos[p.id] || 0; });
   const liderAhora = lider_(st.players);
@@ -842,6 +886,7 @@ function cerrarRonda_(st, motivo) {
 
   r.res = res;
   r.endsAt = null;
+  if (st.plan && st.plan.mix) r.sigueEn = Date.now() + AVANCE_MIX_MS;
   st.phase = 'REVEAL';
 
   const fila = [

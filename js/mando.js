@@ -36,11 +36,13 @@
   function trasResultado() {
     const p = S.plan;
     if (!p) return boton('next', 'Siguiente ronda', 'btn-principal') + boton('menu', 'Cambiar de juego');
+    const cuenta = '<span data-auto></span>';
+    const pausa = !p.mix ? '' : p.sigueEn ? boton('pausa', '⏸️ Pausar') : p.pausa ? boton('pausa', '▶️ Reanudar') : '';
     if (p.sigue) {
-      const texto = p.mix ? `Sigue: ${JUEGOS[p.sigue].icono} ${esc(JUEGOS[p.sigue].corto)}` : `Siguiente ronda (${p.n + 1} de ${p.total})`;
-      return boton('next', texto, 'btn-principal') + boton('menu', p.mix ? 'Salir del mix' : 'Cambiar de juego');
+      const texto = p.mix ? `Sigue: ${JUEGOS[p.sigue].icono} ${esc(JUEGOS[p.sigue].corto)}${cuenta}` : `Siguiente ronda (${p.n + 1} de ${p.total})`;
+      return boton('next', texto, 'btn-principal') + pausa + boton('menu', p.mix ? 'Salir del mix' : 'Cambiar de juego');
     }
-    return p.mix ? boton('podium', '🏆 Ver quién ganó', 'btn-principal') : boton('menu', 'Elegir otro juego', 'btn-principal') + boton('podium', '🏆 Ir al podio');
+    return p.mix ? boton('podium', `🏆 Ver quién ganó${cuenta}`, 'btn-principal') + pausa : boton('menu', 'Elegir otro juego', 'btn-principal') + boton('podium', '🏆 Ir al podio');
   }
 
   /** Botones fijos abajo: solo lo que toca hacer en este momento. */
@@ -66,7 +68,7 @@
     return `<div class="elige"><h2>Elige un juego</h2>
       <p class="nota">${n === 1 ? 'Solo estás tú.' : `Hay ${n} personas.`}${n < 3 ? ' Los bots completan la mesa.' : ''}</p>
       <div class="rondas" role="group" aria-label="Rondas por juego"><span>Rondas por juego</span>${[1, 2, 3, 5].map((x) => `<button data-mando="rondas" data-n="${x}" aria-pressed="${x === rondas}">${x}</button>`).join('')}</div>
-      <button class="juego mix" data-mando="mix" ${n && !ocupado ? '' : 'disabled'}><span>🎉</span><div><strong>Mix de juegos</strong><small>${ocupado === 'mix' ? 'Preparando la ronda' : `${enMix * rondas} rondas alternando ${enMix} juegos, y al final el podio`}</small></div></button>
+      <button class="juego mix" data-mando="mix" ${n && !ocupado ? '' : 'disabled'}><span>🎉</span><div><strong>Mix de juegos</strong><small>${ocupado === 'mix' ? 'Preparando la ronda' : `${enMix * rondas} rondas alternando ${enMix} juegos, la última vale doble`}</small></div></button>
       <p class="nota">O juega uno solo:</p>
       ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-mando="start" data-juego="${k}" ${alcanza(k, n) && !ocupado ? '' : 'disabled'}>
         <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].corto)}</strong><small>${ocupado === `start:${k}` ? 'Preparando la ronda' : esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
@@ -176,6 +178,7 @@
       mandar(cmd, orden(cmd, { que, valor: que === 'volumen' ? s.volumen + Number(b.dataset.paso) : !s[que] }));
     } else if (cmd === 'quitarbot') mandar(cmd, orden('bot', { quitar: true }));
     else if (cmd === 'bot') mandar(cmd, orden(cmd));
+    else if (cmd === 'pausa') mandar(cmd, orden(cmd, { valor: !S.plan.pausa }));
     else if (cmd === 'toggle') mandar(cmd, orden(cmd, { target: b.dataset.target }));
     else if (cmd === 'ceder') mandar(cmd, orden(cmd, { target: b.dataset.target }), true);
     else if (cmd === 'setActor') mandar(cmd, orden(cmd, { actor: b.dataset.actor }), true);

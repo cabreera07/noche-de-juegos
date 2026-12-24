@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, api, audio, director } = window.NDJ;
+  const { JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, api, audio, director, cuentaMix } = window.NDJ;
   const MEDALLAS = ['🥇', '🥈', '🥉'];
   // Cada juego tiene su música; con dos pistas se alternan.
   const PISTAS = { inicio: ['inicio'], mas: ['mas', 'mas_2'], impostor: ['impostor', 'impostor_2'], locas: ['locas'], mimica: ['mimica'], trivia: ['trivia'] };
@@ -146,7 +146,8 @@
     };
     let html = '';
     if (S.phase === 'REVEAL') html += b('next', S.plan && !S.plan.sigue ? 'Terminar' : 'Siguiente ronda', 'btn-principal');
-    else if (etiqueta) html += b('advance', etiqueta, 'btn-principal');
+    if (S.phase === 'REVEAL' && S.plan && (S.plan.sigueEn || S.plan.pausa)) html += b('pausa', S.plan.pausa ? '▶️ Reanudar' : '⏸️ Pausar');
+    if (S.phase !== 'REVEAL' && etiqueta) html += b('advance', etiqueta, 'btn-principal');
     if (S.phase !== 'LOBBY') html += b('menu', S.phase === 'PODIUM' ? 'Volver a los juegos' : 'Cambiar de juego');
     if (S.phase === 'LOBBY') {
       html += b('bot', '🤖 Agregar bot');
@@ -159,9 +160,9 @@
   }
 
   // ── Escenas ──
-  const cabecera = (r) => `<div class="tema"><span>${JUEGOS[S.game].icono} ${esc(JUEGOS[S.game].corto)}</span>${r && r.categoria ? `<span class="categoria">${esc(r.categoria)}</span>` : ''}${S.plan && S.plan.total > 1 ? `<span class="ronda-n">${S.plan.sigue ? `Ronda ${S.plan.n} de ${S.plan.total}` : 'Última ronda'}</span>` : ''}</div>`;
+  const cabecera = (r) => `<div class="tema"><span>${JUEGOS[S.game].icono} ${esc(JUEGOS[S.game].corto)}</span>${r && r.categoria ? `<span class="categoria">${esc(r.categoria)}</span>` : ''}${S.plan && S.plan.total > 1 ? `<span class="ronda-n ${S.plan.doble ? 'doble' : ''}">${S.plan.doble ? '🔥 Última ronda: puntos dobles' : S.plan.sigue ? `Ronda ${S.plan.n} de ${S.plan.total}` : 'Última ronda'}</span>` : ''}</div>`;
   /** Al ver el resultado de un mix, adelanta qué juego viene. */
-  const sigue = () => (S.phase === 'REVEAL' && S.plan && S.plan.mix ? `<p class="sigue">${S.plan.sigue ? `Sigue: ${JUEGOS[S.plan.sigue].icono} <b>${esc(JUEGOS[S.plan.sigue].corto)}</b>` : 'Sigue: 🏆 <b>el podio</b>'}</p>` : '');
+  const sigue = () => (S.phase === 'REVEAL' && S.plan && S.plan.mix ? `<p class="sigue">${S.plan.sigue ? `Sigue: ${JUEGOS[S.plan.sigue].icono} <b>${esc(JUEGOS[S.plan.sigue].corto)}</b>${S.plan.sigueDoble ? ' con puntos dobles 🔥' : ''}` : 'Sigue: 🏆 <b>el podio</b>'}<span data-auto></span></p>` : '');
   const reloj = () => '<div class="reloj" hidden><strong></strong><div class="focos" aria-hidden="true"></div></div>';
 
   function barras(conteo, destacados) {
@@ -232,7 +233,7 @@
       return `${cabecera(r)}<h2 class="frase ${fin ? 'frase-chica' : ''}">${esc(r.pregunta)}</h2>
         <div class="opciones">${['A', 'B', 'C', 'D'].map((l) => `<div class="opcion op-${l} ${fin ? (l === r.res.correcta ? 'correcta' : 'apagada') : ''}">
           <strong>${l}</strong><span>${esc(r.opciones[l])}</span><i>${quienes(l)}</i></div>`).join('')}</div>
-        ${fin ? (r.res.rapido ? `<p class="pista">⚡ ${esc(jugador(r.res.rapido).nombre)} contestó primero y suma 50 extra.</p>${premios(r.res.puntos)}` : '<p class="pista">Nadie acertó.</p>') : reloj()}`;
+        ${fin ? (r.res.rapido ? `<p class="pista">⚡ ${esc(jugador(r.res.rapido).nombre)} contestó primero y suma ${S.plan && S.plan.doble ? 100 : 50} extra.</p>${premios(r.res.puntos)}` : '<p class="pista">Nadie acertó.</p>') : reloj()}`;
     }
   };
 
@@ -283,7 +284,9 @@
 
   function pintarEscenario() {
     const base = S.r ? Object.assign({}, S.r, { respondieron: 0, esperados: 0, aciertos: 0 }) : null;
-    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil], S.plan,
+    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil],
+      // La cuenta y la pausa van aparte: no deben repetir las animaciones del resultado.
+      S.plan && Object.assign({}, S.plan, { sigueEn: 0, pausa: 0 }),
       S.phase === 'LOBBY' || S.phase === 'PODIUM' ? S.players.map((p) => [p.id, p.nombre, p.avatar, p.joined, p.paused, p.puntos, p.bot]) : 0]);
     if (nueva !== firma) {
       firma = nueva;
@@ -293,6 +296,7 @@
       e.scrollTop = 0;
       tictac();
     }
+    cuentaMix(S.plan);
     if (S.r && S.phase === 'ACTING') {
       const v = $('[data-vivo="aciertos"]');
       if (v && v.textContent !== String(S.r.aciertos)) {
@@ -357,6 +361,7 @@
       const cambio = ultimoJuego !== S.game;
       if (cambio && S.game === 'locas') audio.sfx('boing', { en: 0.25 });
       if (cambio && S.game === 'trivia') audio.sfx('ding', { en: 0.25 });
+      if (S.plan && S.plan.doble) audio.sfx('brillo', { en: 0.5 });
       ultimoJuego = S.game;
       entrarRonda = () => director.ronda(S.game, cambio);
     }
@@ -627,6 +632,7 @@
       }
       confirmar = { accion: '', hasta: 0 };
       if (a === 'quitarbot') enviar('bot', { quitar: true });
+      else if (a === 'pausa') enviar('pausa', { valor: !S.plan.pausa });
       else enviar(a);
     }
   }
@@ -664,7 +670,7 @@
       }
     });
     sync.iniciar();
-    setInterval(() => { tictac(); vigilarEspera(); }, 200);
+    setInterval(() => { tictac(); if (S) cuentaMix(S.plan); vigilarEspera(); }, 200);
   }
 
   window.NDJ.host = { iniciar };

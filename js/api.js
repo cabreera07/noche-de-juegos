@@ -200,8 +200,15 @@
     }
   }
 
+  /** Cuenta regresiva del mix, en los elementos [data-auto] de la pantalla o del celular. */
+  function cuentaMix(plan) {
+    const seg = plan && plan.sigueEn ? Math.max(0, Math.ceil((plan.sigueEn - ahora()) / 1000)) : null;
+    const texto = seg === null ? '' : seg > 0 ? ` en ${seg}` : ' ya';
+    $$('[data-auto]').forEach((el) => { if (el.textContent !== texto) el.textContent = texto; });
+  }
+
   window.NDJ = {
-    JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, ir,
+    cuentaMix, JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, ir,
     api: { get, post, crearSync }, pintarConexion, mantenerDespierto
   };
   document.addEventListener('DOMContentLoaded', arrancar);

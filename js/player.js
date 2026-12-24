@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, $, $$, esc, completar, toast, ahora, api, mando } = window.NDJ;
+  const { JUEGOS, $, $$, esc, completar, toast, ahora, api, mando, cuentaMix } = window.NDJ;
   const CLAVE = 'ndj_jugador';
   const RETRASO_PODIO = 13500;
   const RETRASO_RESULTADO = 6500; // deja que la pantalla principal revele primero
@@ -169,7 +169,7 @@
     let detalle = '';
     if (S.game === 'trivia') detalle = `La respuesta era ${r.correcta}: ${esc(r.opciones[r.correcta])}.`;
     if (S.game === 'impostor') detalle = r.esImpostor ? (r.atrapado ? 'Te atraparon.' : 'Te saliste con la tuya.') : (r.atrapado ? 'Atraparon al impostor.' : 'El impostor se escapó.');
-    return r.gane ? `<div class="mensaje gana"><strong>+${r.gane}</strong><h2>Puntos para ti</h2><p>${detalle}</p></div>`
+    return r.gane ? `<div class="mensaje gana"><strong>+${r.gane}</strong><h2>${S.plan && S.plan.doble ? 'Puntos dobles para ti' : 'Puntos para ti'}</h2><p>${detalle}</p></div>`
       : mensaje('🫠', 'Esta vez, nada', detalle);
   }
 
@@ -262,6 +262,7 @@
       libre: !r || S.yo.paused || voto || !!(envio && envio.k === clave()),
       actor: !!(r && r.soyActor)
     });
+    cuentaMix(S.plan);
   }
 
   function prepararRol() {
@@ -294,6 +295,7 @@
   }
 
   function relojes() {
+    if (S) cuentaMix(S.plan);
     if (!S || !S.r || !S.r.endsAt) return;
     const seg = Math.ceil(Math.min(S.r.total, Math.max(0, S.r.endsAt - ahora())) / 1000);
     $$('[data-reloj]').forEach((el) => {
