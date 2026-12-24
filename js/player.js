@@ -34,6 +34,7 @@
     sync.detener();
     S = null; firma = '';
     $('#reacciones').hidden = true;
+    $('#player').classList.remove('decidiendo', 'hay-mas');
     mando.ocultar();
     $('#player-barra').innerHTML = '';
     $('#player-main').className = 'player-main';
@@ -155,7 +156,7 @@
   }
 
   // ── Pantallas ──
-  const botonesJugadores = (ids) => `<div class="votos">${ids.map((id) => `
+  const botonesJugadores = (ids) => `<div class="votos ${ids.length > 6 ? 'muchos' : ''}">${ids.map((id) => `
     <button class="perfil" data-valor="${esc(id)}" style="--c:${color(id)}"><span>${esc(jugador(id).avatar)}</span><strong>${esc(jugador(id).nombre)}</strong></button>`).join('')}</div>`;
 
   function espera(texto) {
@@ -170,6 +171,9 @@
     let detalle = '';
     if (S.game === 'trivia') detalle = `La respuesta era ${r.correcta}: ${esc(r.opciones[r.correcta])}.`;
     if (S.game === 'impostor') detalle = r.esImpostor ? (r.atrapado ? 'Te atraparon.' : 'Te saliste con la tuya.') : (r.atrapado ? 'Atraparon al impostor.' : 'El impostor se escapó.');
+    const mios = jugador(yo.id).puntos;
+    const lugar = S.players.filter((p) => p.puntos > mios).length + 1;
+    detalle += `${detalle ? '<br>' : ''}${mios ? `Vas en ${lugar}.º lugar.` : ''}`;
     return r.gane ? `<div class="mensaje gana"><strong>+${r.gane}</strong><h2>${S.plan && S.plan.doble ? 'Puntos dobles para ti' : 'Puntos para ti'}</h2><p>${detalle}</p></div>`
       : mensaje('🫠', 'Esta vez, nada', detalle);
   }
@@ -238,8 +242,8 @@
     const p = jugador(yo.id);
     const oculto = S.phase === 'REVEAL' && Date.now() < reveladoEn.en;
     if (!oculto || puntosVistos === null) puntosVistos = oculto ? p.puntos - ((S.r && S.r.gane) || 0) : p.puntos;
-    const html = `<span class="ficha" style="--c:${color(yo.id)}"><b>${esc(p.avatar)}</b>${esc(p.nombre)}</span><strong>${puntosVistos}</strong>
-      ${S.mando ? '<button class="btn-control" data-mando="abrir">🎮 Control</button>' : '<button class="btn-texto" data-accion="cambiar">Cambiar</button>'}<span class="conexion" data-estado="ok" role="status" aria-label="Conectado"></span>`;
+    const html = `<span class="ficha" style="--c:${color(yo.id)}"><b>${esc(p.avatar)}</b><span>${esc(p.nombre)}</span></span><strong>${puntosVistos}</strong>
+      ${S.mando ? '<button class="btn-control" data-mando="abrir">🎮 Control</button>' : S.r ? '' : '<button class="btn-texto" data-accion="cambiar" aria-label="Cambiar nombre y avatar">✏️ Editar</button>'}<span class="conexion" data-estado="ok" role="status" aria-label="Conectado"></span>`;
     const b = $('#player-barra');
     if (b.dataset.html !== html || !b.innerHTML) { b.innerHTML = html; b.dataset.html = html; }
   }
@@ -255,17 +259,29 @@
       const m = $('#player-main');
       m.className = `player-main ${S.game ? `g-${S.game}` : ''}`;
       m.innerHTML = html;
+      scrollTo(0, 0);
       prepararRol();
       relojes();
     }
     const r = S.r;
     const voto = r && (r.miVoto !== null && r.miVoto !== undefined || r.miCarta !== null && r.miCarta !== undefined);
+    // Mientras decide, su respuesta ocupa toda la pantalla; las reacciones vuelven al contestar.
+    const decide = !!r && !S.yo.paused && !voto && !(envio && envio.k === clave()) && !leyendo
+      && ['VOTING', 'PICKING', 'ANSWERING'].includes(S.phase) && !!$('#player-main [data-valor]');
+    $('#player').classList.toggle('decidiendo', decide);
+    masAbajo();
     mando.pintar(S, {
       oculto: Date.now() < (S.phase === 'PODIUM' ? podioEn : S.phase === 'REVEAL' ? reveladoEn.en : 0),
       libre: !r || S.yo.paused || voto || !!(envio && envio.k === clave()),
       actor: !!(r && r.soyActor)
     });
     cuentaMix(S.plan);
+  }
+
+  /** Avisa con un degradado que hay más opciones abajo. */
+  function masAbajo() {
+    const d = document.documentElement;
+    $('#player').classList.toggle('hay-mas', d.scrollHeight - innerHeight - scrollY > 24);
   }
 
   function prepararRol() {
@@ -365,6 +381,8 @@
       enviar: (extra) => api.post(Object.assign({ role: 'player', playerId: yo.id, rid: S.rid, phase: S.phase }, extra)).then((d) => sync.aplicar(d)),
       repintar: pintar
     });
+    addEventListener('scroll', masAbajo, { passive: true });
+    addEventListener('resize', masAbajo);
     setInterval(relojes, 250);
     if (!yo.id) { elegirPerfil(); return; }
     $('#player-main').innerHTML = mensaje('⏳', 'Entrando');

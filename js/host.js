@@ -82,7 +82,8 @@
   function pintarControl() {
     const c = control();
     let html = '';
-    if (!tactil && c && c.online) html = `🎮 <b>${esc(c.nombre)}</b> maneja la partida desde su celular`;
+    if (!tactil && c && c.online && S.r) html = ''; // en plena ronda no aporta
+    else if (!tactil && c && c.online) html = `🎮 <b>${esc(c.nombre)}</b> maneja la partida desde su celular`;
     else if (!tactil && personas(S.players)) html = '🎮 Nadie tiene el control. Toquen <b>Tomar el control</b> en un celular';
     const el = $('#quien-controla');
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
@@ -113,18 +114,19 @@
     }
     const r = S.r;
     const max = Math.max(0, ...Object.values(puntosVistos));
+    // La corona solo dice algo si la llevan pocos.
+    const corona = max > 0 && Object.values(puntosVistos).filter((n) => n === max).length <= 2;
     const visibles = S.players.filter((p) => p.joined);
     const html = visibles.map((p) => {
       let estado = '';
       let texto = '';
       if (p.paused) { estado = 'pausa'; texto = '⏸️'; }
       else if (r && r.respondieron.includes(p.id)) { estado = 'listo'; texto = '✅'; }
-      else if (r && r.esperados.includes(p.id)) { estado = 'espera'; texto = '⏳'; }
       const pts = puntosVistos[p.id] || 0;
       return `<button class="atril ${estado} ${p.online ? '' : 'fuera'}" data-id="${esc(p.id)}" style="--c:${color(p.id)}"
         title="${p.paused ? 'Volver a incluir' : 'Poner en pausa'} a ${esc(p.nombre)}" aria-label="${esc(p.nombre)}, ${pts} puntos">
-        <span class="atril-cara">${esc(p.avatar)}<i>${texto}</i></span>
-        <span class="atril-datos"><span class="atril-nombre">${esc(p.nombre)}${max > 0 && pts === max ? ' 👑' : ''}</span><strong>${pts}</strong></span></button>`;
+        <span class="atril-cara">${esc(p.avatar)}<i>${texto}</i>${corona && pts === max ? '<b>👑</b>' : ''}</span>
+        <span class="atril-datos"><span class="atril-nombre">${esc(p.nombre)}</span><strong>${pts}</strong></span></button>`;
     }).join('');
     const m = $('#marcador');
     if (m.dataset.html !== html) { m.innerHTML = html; m.dataset.html = html; }
@@ -164,11 +166,41 @@
   const cabecera = (r) => `<div class="tema"><span>${JUEGOS[S.game].icono} ${esc(JUEGOS[S.game].corto)}</span>${r && r.categoria ? `<span class="categoria">${esc(r.categoria)}</span>` : ''}${S.plan && S.plan.total > 1 ? `<span class="ronda-n ${S.plan.doble ? 'doble' : ''}">${S.plan.doble ? '🔥 Última ronda: puntos dobles' : S.plan.sigue ? `Ronda ${S.plan.n} de ${S.plan.total}` : 'Última ronda'}</span>` : ''}</div>`;
   /** Al ver el resultado de un mix, adelanta qué juego viene. */
   const sigue = () => (S.phase === 'REVEAL' && S.plan && S.plan.mix ? `<p class="sigue">${S.plan.sigue ? `Sigue: ${JUEGOS[S.plan.sigue].icono} <b>${esc(JUEGOS[S.plan.sigue].corto)}</b>${S.plan.sigueDoble ? ' con puntos dobles 🔥' : ''}` : 'Sigue: 🏆 <b>el podio</b>'}<span data-auto></span></p>` : '');
+  /** A quién se espera. Se llena aparte para no redibujar la escena con cada respuesta. */
+  const esperaVotos = () => (['VOTING', 'PICKING'].includes(S.phase) && !lectura() ? '<p class="faltan" data-faltan></p>' : '');
+  function pintarFaltan() {
+    const el = $('[data-faltan]');
+    if (!el || !S.r) return;
+    const f = S.r.esperados.filter((id) => !S.r.respondieron.includes(id));
+    const html = !f.length || !S.r.respondieron.length ? '' : f.length > 2 ? `Faltan ${f.length} de ${S.r.esperados.length}`
+      : `${f.length === 1 ? 'Solo falta' : 'Faltan'} ${f.map((id) => `${esc(jugador(id).avatar)} <b>${esc(jugador(id).nombre)}</b>`).join(' y ')}`;
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  }
+  /** Esta pantalla no se desliza: si la escena no cabe, se encoge completa hasta que quepa. */
+  function encajar() {
+    const e = $('#escenario');
+    const c = $('.cuadro', e);
+    if (!c) return;
+    c.classList.remove('encogido');
+    c.style.cssText = '';
+    const estilo = getComputedStyle(e);
+    const alto = e.clientHeight - parseFloat(estilo.paddingTop) - parseFloat(estilo.paddingBottom);
+    const ancho = c.offsetWidth;
+    if (c.offsetHeight <= alto + 1) return;
+    c.classList.add('encogido');
+    for (let s = 0.95; s >= 0.45; s -= 0.05) {
+      c.style.width = `${ancho / s}px`;
+      c.style.setProperty('--s', s);
+      if (c.offsetHeight * s <= alto) break;
+    }
+  }
   const reloj = () => '<div class="reloj" hidden><strong></strong><div class="focos" aria-hidden="true"></div></div>';
 
   function barras(conteo, destacados) {
     const max = Math.max(1, ...Object.values(conteo));
-    const ids = Object.keys(conteo).sort((a, b) => conteo[b] - conteo[a]);
+    const todos = Object.keys(conteo).sort((a, b) => conteo[b] - conteo[a]);
+    // Con mesa grande, quien no recibió votos solo quita espacio.
+    const ids = todos.length > 5 ? todos.filter((id) => conteo[id]) : todos;
     return `<div class="barras">${ids.map((id, i) => `
       <div class="fila-barra ${destacados.includes(id) ? 'top' : ''}" style="--c:${color(id)};--w:${(conteo[id] / max) * 100}%;--i:${i}">
         <span class="fila-nombre">${esc(jugador(id).avatar)} ${esc(jugador(id).nombre)}</span>
@@ -177,6 +209,11 @@
   }
   function premios(puntos) {
     const ids = Object.keys(puntos).sort((a, b) => puntos[b] - puntos[a]);
+    if (ids.length > 4) {
+      // Muchos ganadores: se agrupan por puntos y se ven solo las caras.
+      const grupos = [...new Set(ids.map((id) => puntos[id]))];
+      return `<div class="premios">${grupos.map((n) => `<span class="ficha grupo"><em>+${n}</em>${ids.filter((id) => puntos[id] === n).map((id) => `<b title="${esc(jugador(id).nombre)}" style="--c:${color(id)}">${esc(jugador(id).avatar)}</b>`).join('')}</span>`).join('')}</div>`;
+    }
     return ids.length ? `<div class="premios">${ids.map((id) => ficha(id, ` <em>+${puntos[id]}</em>`)).join('')}</div>` : '';
   }
 
@@ -233,7 +270,8 @@
       if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase frase-chica">${completar(r.pregunta)}</h2>
         <div class="cartas">${r.respuestas.map((t, i) => `<div class="carta" style="--i:${i}">${esc(t)}</div>`).join('')}</div>`;
       const max = Math.max(1, ...r.res.respuestas.map((x) => x.votos));
-      const [mejor, ...otras] = r.res.respuestas;
+      const [mejor, ...resto] = r.res.respuestas;
+      const otras = resto.length > 5 ? resto.filter((x) => x.votos).slice(0, 5) : resto;
       // Con un solo ganador, su frase completa se luce; con empate se muestran todas por igual.
       if (mejor && mejor.votos && !(otras[0] && otras[0].votos === mejor.votos)) return `${cabecera(r)}<h2 class="frase remata">${completar(r.pregunta, mejor.texto)}</h2>
         <p class="autor-frase">${ficha(mejor.id, ` <em>+${r.res.puntos[mejor.id]}</em>`)} <span>${mejor.votos} ${mejor.votos === 1 ? 'voto' : 'votos'}</span></p>
@@ -281,7 +319,7 @@
     const n = personas(S.players);
     const c = control();
     const titulo = !n ? 'Falta alguien para empezar' : !tactil && c ? `${esc(c.nombre)} elige el juego` : 'Elijan un juego';
-    const nota = n ? (n < 3 ? 'Si son menos de 3, los bots completan la mesa.' : '') : 'Quien entre primero maneja la partida desde su celular.';
+    const nota = n ? (n < 3 ? 'Si son menos de 3, los bots completan la mesa.' : 'Uno solo, o un 🎉 mix de todos con podio al final.') : 'Quien entre primero maneja la partida desde su celular.';
     return `<div class="lobby">
       <div class="lobby-qr"><div class="qr">${qr()}</div>
         <h2>Escaneen para entrar</h2><p class="enlace">${esc(enlaceJugador().replace(/^https?:\/\//, '').replace('#jugador', ''))}</p></div>
@@ -320,10 +358,13 @@
       firma = nueva;
       const e = $('#escenario');
       e.className = `escenario ${S.game ? `g-${S.game}` : ''} f-${S.phase}`;
-      e.innerHTML = S.phase === 'LOBBY' ? escenaLobby() : S.phase === 'PODIUM' ? escenaPodio() : ESCENAS[S.game](S.r) + sigue();
+      e.innerHTML = `<div class="cuadro">${S.phase === 'LOBBY' ? escenaLobby() : S.phase === 'PODIUM' ? escenaPodio() : ESCENAS[S.game](S.r) + esperaVotos() + sigue()}</div>`;
       e.scrollTop = 0;
       tictac();
+      cuentaMix(S.plan);
+      encajar();
     }
+    pintarFaltan();
     cuentaMix(S.plan);
     if (S.r && S.phase === 'ACTING') {
       const v = $('[data-vivo="aciertos"]');
@@ -677,6 +718,8 @@
     alternar('#btn-musica', 'musica');
     alternar('#btn-voces', 'voces');
     ponerTactil(tactil);
+    addEventListener('resize', encajar);
+    if (document.fonts) document.fonts.ready.then(encajar);
     $('#btn-tactil').addEventListener('click', () => {
       ponerTactil(!tactil);
       try { localStorage.setItem('ndj_tactil', tactil ? '1' : '0'); } catch (e) { /* modo privado */ }

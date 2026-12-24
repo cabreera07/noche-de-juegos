@@ -22,6 +22,9 @@
     const hueco = carta ? `<mark>${esc(carta)}</mark>` : '<span class="hueco"></span>';
     const partes = String(pregunta).split(/_{2,}/);
     if (partes.length === 1) return carta ? `${esc(pregunta)} ${hueco}` : esc(pregunta);
+    // El remate viaja pegado a sus comillas y a su punto, para que no se queden solos en otra línea.
+    const [, antes, abre] = partes[0].match(/^([^]*?)([“"¿¡]?)$/);
+    if (partes.length === 2 && partes[1].length <= 3) return `${esc(antes)}<span class="final">${esc(abre)}${hueco}${esc(partes[1])}</span>`;
     return partes.map(esc).join(hueco);
   }
 
@@ -187,7 +190,7 @@
 
     const configurado = /^https?:\/\//.test(CFG.API_URL);
     const vista = location.hash.slice(1);
-    if (configurado && vista === 'pantalla') { $('#host').hidden = false; window.NDJ.host.iniciar(); return; }
+    if (configurado && vista === 'pantalla') { document.documentElement.classList.add('en-pantalla'); $('#host').hidden = false; window.NDJ.host.iniciar(); return; }
     if (configurado && vista === 'jugador') { $('#player').hidden = false; window.NDJ.player.iniciar(); return; }
     if (configurado && vista === 'solo') {
       document.body.className = 'solo';
