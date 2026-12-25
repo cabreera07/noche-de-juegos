@@ -401,13 +401,15 @@ mark { background: none; color: var(--acento); }
   .en-pantalla .btn-icono { width: 1.4rem; height: 1.4rem; padding: 0; font-size: .9rem; }
   .en-pantalla .conexion { width: .4rem; height: .4rem; margin: 0 .1rem; }
   .en-pantalla .atril { padding: .25rem .6rem; }
-  .en-pantalla .atril strong { font-size: 1.35rem; }
+  .en-pantalla .atril strong { font-size: 1.6rem; }
+  .en-pantalla .atril-nombre { font-size: 1.1rem; line-height: 1.2; }
+  .en-pantalla .narrador { font-size: 1.4rem; line-height: 1.2; }
   .en-pantalla .marcador:not(.apretado) .atril { gap: 1rem; }
   .en-pantalla .marcador.apretado { gap: .25rem; }
   .en-pantalla .apretado .atril { padding: .2rem .05rem; gap: .1rem; }
   .en-pantalla .apretado .atril-cara { font-size: 1.25rem; }
   .en-pantalla .apretado .atril-nombre { font-size: min(.9rem, 1.4vw); letter-spacing: -.02em; }
-  .en-pantalla .apretado .atril strong { font-size: 1.1rem; }
+  .en-pantalla .apretado .atril strong { font-size: 1.2rem; }
   .en-pantalla .frase { max-width: 28ch; }
   .en-pantalla .frase-chica { font-size: clamp(1.6rem, 3.6vw, 3.4rem); max-width: 38ch; }
   .en-pantalla .frase-media { font-size: clamp(1.9rem, 4.4vw, 4.6rem); max-width: 32ch; }
@@ -440,8 +442,9 @@ mark { background: none; color: var(--acento); }
   .en-pantalla .enlace { font-size: 1rem; }
   .en-pantalla .lobby-juegos { gap: .4rem; }
   .solo-ver .lobby-nota, .solo-ver .juego small { display: none; }
-  .solo-ver .juego { min-height: 0; padding: .35rem .8rem; }
-  .solo-ver .juego strong { font-size: min(1.6rem, 3vw); }
+  .solo-ver .juego { min-height: 0; padding: .25rem .8rem; }
+  .solo-ver .juego strong { font-size: 1.75rem; white-space: nowrap; }
+  .solo-ver .juego > span { font-size: 2.1rem; }
 }
 .carta footer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .carta footer strong { flex: none; }

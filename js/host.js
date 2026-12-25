@@ -176,7 +176,7 @@
       : `${f.length === 1 ? 'Solo falta' : 'Faltan'} ${f.map((id) => `${esc(jugador(id).avatar)} <b>${esc(jugador(id).nombre)}</b>`).join(' y ')}`;
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   }
-  /** Esta pantalla no se desliza: si la escena no cabe, se encoge completa hasta que quepa. */
+  /** Esta pantalla no se desliza: si la escena no cabe, se encoge completa hasta que quepa. En la TV, si sobra lugar, crece. */
   function encajar() {
     const e = $('#escenario');
     const c = $('.cuadro', e);
@@ -186,12 +186,22 @@
     const estilo = getComputedStyle(e);
     const alto = e.clientHeight - parseFloat(estilo.paddingTop) - parseFloat(estilo.paddingBottom);
     const ancho = c.offsetWidth;
-    if (c.offsetHeight <= alto + 1) return;
+    const cabe = c.offsetHeight <= alto + 1;
+    if (cabe && !matchMedia('(min-aspect-ratio: 3/2)').matches) return;
     c.classList.add('encogido');
-    for (let s = 0.95; s >= 0.45; s -= 0.05) {
+    const medir = (s) => {
       c.style.width = `${ancho / s}px`;
       c.style.setProperty('--s', s);
-      if (c.offsetHeight * s <= alto) break;
+      return c.offsetHeight * s <= alto && c.scrollWidth <= c.clientWidth + 1;
+    };
+    if (cabe) {
+      // Al crecer, el texto se acomoda en más líneas: se queda el tamaño más grande que cabe.
+      for (let s = 1.6; s > 1.01; s -= 0.05) if (medir(s)) return;
+      medir(1);
+      return;
+    }
+    for (let s = 0.95; s >= 0.45; s -= 0.05) {
+      if (medir(s)) break;
     }
   }
   const reloj = () => '<div class="reloj" hidden><strong></strong><div class="focos" aria-hidden="true"></div></div>';
