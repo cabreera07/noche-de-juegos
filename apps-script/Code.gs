@@ -20,7 +20,7 @@ const PALABRAS_POR_TURNO = 30;
 const COOLDOWN_REACCION_MS = 2000;
 const MARGEN_INICIO_MS = 1500;   // compensa lo que tarda la ronda en llegar a los celulares
 const MARGEN_CIERRE_MS = 800;    // tolera respuestas enviadas en el último instante
-const DURACION_MS = { impostor: 180000, mimica: 60000, trivia: 25000 };
+const DURACION_MS = { impostor: 180000, mimica: 60000, trivia: 25000, ojo: 40000, emojis: 30000 };
 const AVANCE_MIX_MS = 18000;     // suspenso (unos 8 s) más 10 s para ver el resultado
 const REANUDAR_MIX_MS = 5000;
 const EMOJIS = ['😂', '🥁', '🦗', '👏'];
@@ -28,6 +28,8 @@ const MARCA_PARTIDA = 'PARTIDA_NUEVA';
 const VERSION_CONTENIDO = '2';
 const VERSION_LOCAS = '2';       // al cambiarla se reinstalan solo las dos pestañas de Respuestas Locas
 const PESTANAS_LOCAS = ['RespuestasLocas_Preguntas', 'RespuestasLocas_Cartas'];
+const PESTANAS_NUEVAS = ['Prefieres', 'AOjo', 'Emojis'];
+const VERSION_NUEVAS = '1';      // al cambiarla se crean solas las pestañas que falten de esa lista
 const TIPOS_LOCAS = ['cosa', 'hacer', 'dicho'];
 const LARGO_NOMBRE = 14;
 const EN_LINEA_MS = 25000;
@@ -43,12 +45,15 @@ const BOTS = [
 ];
 
 const FASE_INICIAL = {
-  mas: 'VOTING', impostor: 'ROLES', locas: 'PICKING', mimica: 'READY', trivia: 'ANSWERING'
+  mas: 'VOTING', impostor: 'ROLES', locas: 'PICKING', mimica: 'READY', trivia: 'ANSWERING',
+  prefieres: 'VOTING', ojo: 'ANSWERING', emojis: 'ANSWERING'
 };
 const NOMBRE_JUEGO = {
   mas: 'Más probable', impostor: 'El Impostor', locas: 'Respuestas Locas',
-  mimica: 'Mímica', trivia: 'Trivia'
+  mimica: 'Mímica', trivia: 'Trivia', prefieres: '¿Qué prefieres?', ojo: 'A ojo', emojis: 'Emojis'
 };
+/** Juegos de cuatro opciones con una correcta: comparten reglas y puntos. */
+const DE_OPCIONES = ['trivia', 'emojis'];
 
 /** Escrituras a Sheets que se ejecutan después de publicar el nuevo estado. */
 let pendientes_ = [];
@@ -126,6 +131,11 @@ function cargar_() {
   if (locasNuevas) {
     instalar_(true, PESTANAS_LOCAS);
     PropertiesService.getScriptProperties().setProperty('LOCAS', VERSION_LOCAS);
+  }
+  if (props.NUEVAS !== VERSION_NUEVAS) {
+    // Juegos agregados después: crea sus pestañas sin tocar las demás ni la partida.
+    instalar_(false, PESTANAS_NUEVAS);
+    PropertiesService.getScriptProperties().setProperty('NUEVAS', VERSION_NUEVAS);
   }
   const partes = Number(props.ST_N || 0);
   if (!partes) return estadoNuevo_();
@@ -288,16 +298,19 @@ function vistaHost_(st) {
       pub.actor = r.actor;
       pub.aciertos = r.aciertos.length;
     }
-    if (st.game === 'trivia') {
+    if (DE_OPCIONES.indexOf(st.game) >= 0) {
       pub.categoria = r.categoria;
       pub.pregunta = r.pregunta;
       pub.opciones = r.opciones;
     }
+    if (st.game === 'prefieres') pub.opciones = r.opciones;
+    if (st.game === 'ojo') { pub.pregunta = r.pregunta; pub.unidad = r.unidad; }
     if (fin) pub.res = r.res;
   }
 
   return {
     ok: true, now: Date.now(), v: st.v, game: st.game, phase: st.phase, rid: st.rid, ronda: st.ronda,
+    juegos: Object.keys(FASE_INICIAL),
     players: st.players.map(function (p) {
       return {
         id: p.id, nombre: p.nombre, avatar: p.avatar, audio: p.audio, puntos: p.puntos,
@@ -318,6 +331,7 @@ function vistaJugador_(st, id) {
   const control = controlDe_(st);
   const base = {
     ok: true, now: Date.now(), v: st.v, game: st.game, phase: st.phase, rid: st.rid,
+    juegos: Object.keys(FASE_INICIAL),
     players: st.players.map(function (p) {
       return {
         id: p.id, nombre: p.nombre, avatar: p.avatar, puntos: p.puntos, bot: !!p.bot,
@@ -387,15 +401,24 @@ function vistaJugador_(st, id) {
       });
     }
   }
-  if (st.game === 'trivia') {
+  if (DE_OPCIONES.indexOf(st.game) >= 0) {
     pub.categoria = r.categoria;
     pub.pregunta = r.pregunta;
     pub.opciones = r.opciones;
     pub.miVoto = valor_(r.votos, id);
   }
+  if (st.game === 'prefieres') {
+    pub.opciones = r.opciones;
+    pub.miVoto = valor_(r.votos, id);
+  }
+  if (st.game === 'ojo') {
+    pub.pregunta = r.pregunta;
+    pub.unidad = r.unidad;
+    pub.miVoto = valor_(r.votos, id);
+  }
   if (fin) {
     pub.gane = r.res.puntos[id] || 0;
-    if (st.game === 'trivia') pub.correcta = r.res.correcta;
+    if (DE_OPCIONES.indexOf(st.game) >= 0 || st.game === 'ojo') pub.correcta = r.res.correcta;
     if (st.game === 'impostor') pub.atrapado = r.res.atrapado;
   }
   base.r = pub;
@@ -566,7 +589,7 @@ function accionJugador_(st, b, llegada) {
   }
   if (b.action !== 'answer') throw aviso_('Acción no válida.');
 
-  const v = b.value;
+  let v = b.value;
   if (st.game === 'impostor' && st.phase === 'ROLES') {
     if (r.vistos.indexOf(id) >= 0) return false;
     r.vistos.push(id);
@@ -583,7 +606,12 @@ function accionJugador_(st, b, llegada) {
   if (st.game === 'mas' && r.jugadores.indexOf(v) < 0) return false;
   if (st.game === 'impostor' && (r.jugadores.indexOf(v) < 0 || v === id)) return false;
   if (st.game === 'locas' && (!r.subs[v] || r.subs[v].id === id)) return false;
-  if (st.game === 'trivia' && ['A', 'B', 'C', 'D'].indexOf(v) < 0) return false;
+  if (DE_OPCIONES.indexOf(st.game) >= 0 && ['A', 'B', 'C', 'D'].indexOf(v) < 0) return false;
+  if (st.game === 'prefieres' && ['A', 'B'].indexOf(v) < 0) return false;
+  if (st.game === 'ojo') {
+    v = v === '' || v === null ? NaN : Math.round(Number(v));
+    if (!isFinite(v) || v < 0 || v > 999999999) throw aviso_('Escribe un número de hasta 9 cifras.');
+  }
   r.votos[id] = v;
   r.ts[id] = llegada;
   revisarAvance_(st);
@@ -741,13 +769,25 @@ function iniciarRonda_(st) {
     r.actor = siguienteActor_(st, jugadores);
     r.aciertos = [];
     r.idx = 0;
-  } else if (st.game === 'trivia') {
-    const f = tomar_('Trivia', 1, true)[0];
-    r.categoria = f.categoria;
+  } else if (st.game === 'prefieres') {
+    const f = tomar_('Prefieres', 1, true)[0];
+    r.opciones = { A: f.opcion_a, B: f.opcion_b };
+  } else if (st.game === 'ojo') {
+    const f = tomar_('AOjo', 1, true)[0];
     r.pregunta = f.pregunta;
+    r.unidad = f.unidad || '';
+    // Se aceptan separadores de miles: 1,440 o 1 440.
+    const digitos = String(f.respuesta).replace(/[^0-9]/g, '');
+    if (!digitos) throw aviso_('En la pestaña AOjo, "' + f.pregunta + '" necesita un número en la columna respuesta.');
+    r.correcta = Number(digitos);
+    reloj_(r, DURACION_MS.ojo);
+  } else if (DE_OPCIONES.indexOf(st.game) >= 0) {
+    const f = tomar_(st.game === 'emojis' ? 'Emojis' : 'Trivia', 1, true)[0];
+    r.categoria = f.categoria;
+    r.pregunta = st.game === 'emojis' ? f.emojis : f.pregunta;
     r.opciones = { A: f.opcion_a, B: f.opcion_b, C: f.opcion_c, D: f.opcion_d };
     r.correcta = f.correcta.trim().toUpperCase().charAt(0);
-    reloj_(r, DURACION_MS.trivia);
+    reloj_(r, DURACION_MS[st.game]);
   }
   st.r = r;
   st.podio = null;
@@ -884,7 +924,36 @@ function cerrarRonda_(st, motivo) {
     resumen = r.aciertos.join(', ');
   }
 
-  if (st.game === 'trivia') {
+  if (st.game === 'prefieres') {
+    res.votos = r.votos;
+    res.conteo = { A: 0, B: 0 };
+    Object.keys(r.votos).forEach(function (id) { res.conteo[r.votos[id]]++; });
+    res.top = maximos_(res.conteo);
+    stats.rebelde = {};
+    Object.keys(r.votos).forEach(function (id) {
+      // Con empate nadie se salió con la suya: puntos a la mitad para todos.
+      if (res.top.length === 2) sumar(id, 50);
+      else if (r.votos[id] === res.top[0]) sumar(id, 100);
+      else stats.rebelde[id] = 1;
+    });
+    resumen = r.opciones.A + ' / ' + r.opciones.B;
+  }
+
+  if (st.game === 'ojo') {
+    res.correcta = r.correcta;
+    res.lista = Object.keys(r.votos).map(function (id) {
+      return { id: id, valor: r.votos[id], dif: Math.abs(r.votos[id] - r.correcta) };
+    }).sort(function (a, b) { return a.dif - b.dif; });
+    // El más cercano suma 200 (300 si le atina exacto) y el segundo lugar, 100.
+    const difs = res.lista.map(function (x) { return x.dif; }).filter(function (d, i, t) { return t.indexOf(d) === i; });
+    stats.ojo = {};
+    res.lista.forEach(function (x) {
+      if (x.dif === difs[0]) { sumar(x.id, x.dif ? 200 : 300); stats.ojo[x.id] = 1; }
+      else if (x.dif === difs[1]) sumar(x.id, 100);
+    });
+  }
+
+  if (DE_OPCIONES.indexOf(st.game) >= 0) {
     res.correcta = r.correcta;
     res.votos = r.votos;
     res.acertaron = Object.keys(r.votos)
@@ -1083,7 +1152,9 @@ function moverBots_(st) {
       const ajenas = r.subs.map(function (s, i) { return i; }).filter(function (i) { return r.subs[i].id !== id; });
       r.votos[id] = azar_(ajenas);
     }
-    if (st.game === 'trivia') {
+    if (st.game === 'prefieres') r.votos[id] = azar_(['A', 'B']);
+    if (st.game === 'ojo') r.votos[id] = Math.max(0, Math.round(r.correcta * (0.5 + Math.random() * 1.1)));
+    if (DE_OPCIONES.indexOf(st.game) >= 0) {
       const malas = ['A', 'B', 'C', 'D'].filter(function (l) { return l !== r.correcta; });
       r.votos[id] = Math.random() < BOT_ACIERTA_TRIVIA ? r.correcta : azar_(malas);
     }
@@ -1139,17 +1210,20 @@ function calcularTitulos_(st) {
     ['cerebro', 'Cerebro de la Mesa', function (n) { return veces(n, 'respuesta correcta', 'respuestas correctas'); }],
     ['actor', 'Actor Estrella', function (n) { return veces(n, 'palabra a puras señas', 'palabras a puras señas'); }],
     ['comico', 'Comedia Involuntaria', function (n) { return veces(n, 'voto de risa', 'votos de risa'); }],
-    ['detective', 'Olfato de Detective', function (n) { return veces(n, 'impostor detectado', 'impostores detectados'); }]
+    ['detective', 'Olfato de Detective', function (n) { return veces(n, 'impostor detectado', 'impostores detectados'); }],
+    ['ojo', 'Ojo de Águila', function (n) { return veces(n, 'cálculo ganador', 'cálculos ganadores'); }],
+    ['rebelde', 'Espíritu Rebelde', function (n) { return veces(n, 'vez contra la mayoría', 'veces contra la mayoría'); }]
   ];
   const vigentes = st.players.map(function (p) { return p.id; });
-  return defs.map(function (d) {
+  // En la pantalla caben seis: si hay más, se sortean.
+  return mezclar_(defs.map(function (d) {
     const mapa = {};
     Object.keys(totales[d[0]] || {}).forEach(function (id) {
       if (vigentes.indexOf(id) >= 0) mapa[id] = totales[d[0]][id];
     });
     const ids = maximos_(mapa);
     return ids.length ? { titulo: d[1], ids: ids, detalle: d[2](mapa[ids[0]]) } : null;
-  }).filter(function (t) { return t; });
+  }).filter(function (t) { return t; })).slice(0, 6);
 }
 
 // ───────────────────────── Google Sheets ─────────────────────────
@@ -1356,6 +1430,22 @@ function datosIniciales_() {
       cab: ['id', 'categoria', 'pregunta', 'opcion_a', 'opcion_b', 'opcion_c', 'opcion_d', 'correcta', 'usada'],
       anchos: [60, 140, 460, 160, 160, 160, 160, 80, 80],
       filas: conId('t', porCategoria(BANCO_TRIVIA).map(function (f) {
+        const opciones = mezclar_(f.slice(2));
+        return [f[0], f[1]].concat(opciones, 'ABCD'.charAt(opciones.indexOf(f[2])));
+      }))
+    },
+    Prefieres: {
+      cab: ['id', 'opcion_a', 'opcion_b', 'usada'], anchos: [60, 380, 380, 80],
+      filas: conId('p', BANCO_PREFIERES.map(function (l) { return l.split('|'); }))
+    },
+    AOjo: {
+      cab: ['id', 'pregunta', 'respuesta', 'unidad', 'usada'], anchos: [60, 560, 110, 140, 80],
+      filas: conId('n', BANCO_OJO.map(function (l) { return l.split('|'); }))
+    },
+    Emojis: {
+      cab: ['id', 'categoria', 'emojis', 'opcion_a', 'opcion_b', 'opcion_c', 'opcion_d', 'correcta', 'usada'],
+      anchos: [60, 140, 200, 220, 220, 220, 220, 80, 80],
+      filas: conId('e', porCategoria(BANCO_EMOJIS).map(function (f) {
         const opciones = mezclar_(f.slice(2));
         return [f[0], f[1]].concat(opciones, 'ABCD'.charAt(opciones.indexOf(f[2])));
       }))

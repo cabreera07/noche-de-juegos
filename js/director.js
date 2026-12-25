@@ -53,6 +53,13 @@
     despedida: 'Listo, se cierra el marcador. Ya pueden volver a sus vidas normales.'
   };
 
+  // Juegos sin narración grabada: su presentación solo se lee.
+  const ESCRITO = {
+    prefieres: 'Voten por lo que prefieran. Los puntos son para la mayoría.',
+    ojo: 'Escriban un número en su celular. Gana quien más se acerque.',
+    emojis: 'Descifren los emojis. Quien conteste primero suma extra.'
+  };
+
   // Variantes por momento. "sfx" suena antes y la voz entra "espera" ms después.
   const VARIANTES = {
     todos: ['todos_votaron', 'veamos'],
@@ -137,7 +144,10 @@
     ronda(juego, cambio) {
       hablo = false;
       turno = sacar('turno', ['nada', 'nada', 'nada', 'nada', 'espera', 'antes', 'antes', 'resultado', 'resultado']);
-      if (!presentados.has(juego)) {
+      if (ESCRITO[juego]) {
+        if (!presentados.has(juego)) subtitular(ESCRITO[juego]);
+        presentados.add(juego);
+      } else if (!presentados.has(juego)) {
         presentados.add(juego);
         voz(`intro_${juego}`);
       } else if (cambio && sacar('intro', [true, false, false])) {

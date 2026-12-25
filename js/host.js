@@ -2,10 +2,11 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, api, audio, director, cuentaMix, finLectura } = window.NDJ;
+  const { JUEGOS, disponibles, numero, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, api, audio, director, cuentaMix, finLectura } = window.NDJ;
   const MEDALLAS = ['🥇', '🥈', '🥉'];
   // Cada juego tiene su música; con dos pistas se alternan.
-  const PISTAS = { inicio: ['inicio'], mas: ['mas', 'mas_2'], impostor: ['impostor', 'impostor_2'], locas: ['locas'], mimica: ['mimica'], trivia: ['trivia'] };
+  const PISTAS = { inicio: ['inicio'], mas: ['mas', 'mas_2'], impostor: ['impostor', 'impostor_2'], locas: ['locas'], mimica: ['mimica'], trivia: ['trivia'], prefieres: ['mas_2', 'mas'], ojo: ['trivia'], emojis: ['locas', 'trivia'] };
+  const DE_OPCIONES = ['trivia', 'emojis'];
 
   let S = null;              // último estado recibido
   let sync = null;
@@ -303,10 +304,30 @@
       return `${cabecera()}${cara}<h2 class="frase">${esc(a.nombre)}: ${n} ${n === 1 ? 'palabra' : 'palabras'}</h2>
         ${n ? `<div class="premios">${r.res.palabras.map((w) => `<span class="ficha">${esc(w)}</span>`).join('')}</div>` : '<p class="pista">Ni una. Valió la intención.</p>'}${premios(r.res.puntos)}`;
     },
+    prefieres(r) {
+      const fin = S.phase === 'REVEAL';
+      const lado = (l) => {
+        const suyos = fin ? Object.keys(r.res.votos).filter((id) => r.res.votos[id] === l) : [];
+        return `<div class="lado op-${l} ${fin ? (r.res.top.includes(l) ? '' : 'apagada') : ''}"><strong>${esc(r.opciones[l])}</strong>
+          ${fin ? `<b class="lado-n">${r.res.conteo[l]}</b><i>${suyos.map((id) => `<span title="${esc(jugador(id).nombre)}">${esc(jugador(id).avatar)}</span>`).join('')}</i>` : ''}</div>`;
+      };
+      const x = r.res;
+      return `${cabecera(r)}<div class="lados">${lado('A')}<em>o</em>${lado('B')}</div>
+        ${!fin ? '' : `<p class="pista">${!x.top.length ? 'Nadie votó esta vez.' : x.top.length === 2 ? 'Empate: 50 puntos para cada quien.' : 'La mayoría manda.'}</p>${premios(x.puntos)}`}`;
+    },
+    ojo(r) {
+      if (S.phase !== 'REVEAL') return `${cabecera(r)}<h2 class="frase">${esc(r.pregunta)}</h2><p class="pista">Escriban un número en su celular.</p>${reloj()}`;
+      const x = r.res;
+      return `${cabecera(r)}<h2 class="frase frase-chica">${esc(r.pregunta)}</h2><p class="cifra"><strong>${numero(x.correcta)}</strong> ${esc(r.unidad)}</p>
+        ${x.lista.length ? `<ol class="calculos">${x.lista.map((c) => `<li class="${x.puntos[c.id] ? '' : 'lejos'}" style="--c:${color(c.id)}"><span>${esc(jugador(c.id).avatar)} ${esc(jugador(c.id).nombre)}</span>
+          <strong>${numero(c.valor)}</strong><em>${x.puntos[c.id] ? `+${x.puntos[c.id]}` : ''}</em></li>`).join('')}</ol>` : '<p class="pista">Nadie se animó.</p>'}`;
+    },
+    emojis(r) { return ESCENAS.trivia(r); },
     trivia(r) {
+      const emojis = S.game === 'emojis';
       const fin = S.phase === 'REVEAL';
       const quienes = (l) => (fin ? Object.keys(r.res.votos).filter((id) => r.res.votos[id] === l).map((id) => `<b title="${esc(jugador(id).nombre)}">${esc(jugador(id).avatar)}</b>`).join('') : '');
-      return `${cabecera(r)}<h2 class="frase ${fin ? 'frase-chica' : 'frase-media'}">${esc(r.pregunta)}</h2>
+      return `${cabecera(r)}<h2 class="frase ${emojis ? 'acertijo' : fin ? 'frase-chica' : 'frase-media'}">${esc(r.pregunta)}</h2>
         <div class="opciones">${['A', 'B', 'C', 'D'].map((l) => `<div class="opcion op-${l} ${fin ? (l === r.res.correcta ? 'correcta' : 'apagada') : ''}">
           <strong>${l}</strong><span>${esc(r.opciones[l])}</span><i>${quienes(l)}</i></div>`).join('')}</div>
         ${fin ? (r.res.rapido ? `<p class="pista">⚡ ${esc(jugador(r.res.rapido).nombre)} contestó primero y suma ${S.plan && S.plan.doble ? 100 : 50} extra.</p>${premios(r.res.puntos)}` : '<p class="pista">Nadie acertó.</p>') : reloj()}`;
@@ -327,15 +348,16 @@
 
   function escenaLobby() {
     const n = personas(S.players);
+    const juegos = disponibles(S);
     const c = control();
     const titulo = !n ? 'Falta alguien para empezar' : !tactil && c ? `${esc(c.nombre)} elige el juego` : 'Elijan un juego';
     const nota = n ? (n < 3 ? 'Si son menos de 3, los bots completan la mesa.' : 'Uno solo, o un 🎉 mix de todos con podio al final.') : 'Quien entre primero maneja la partida desde su celular.';
     return `<div class="lobby">
       <div class="lobby-qr"><div class="qr">${qr()}</div>
         <h2>Escaneen para entrar</h2><p class="enlace">${esc(enlaceJugador().replace(/^https?:\/\//, '').replace('#jugador', ''))}</p></div>
-      <div class="lobby-juegos"><h2>${titulo}</h2>${nota ? `<p class="lobby-nota">${nota}</p>` : ''}
-        ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${!alcanza(k, n) ? 'disabled' : ''}>
-          <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].nombre)}</strong><small>${esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
+      <div class="lobby-juegos ${juegos.length > 5 ? 'dobles' : ''}"><h2>${titulo}</h2>${nota ? `<p class="lobby-nota">${nota}</p>` : ''}
+        ${juegos.map((k) => `<button class="juego g-${k}" data-juego="${k}" ${!alcanza(k, n) ? 'disabled' : ''}>
+          <span>${JUEGOS[k].icono}</span><div><strong>${esc(juegos.length > 5 ? JUEGOS[k].corto : JUEGOS[k].nombre)}</strong><small>${esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
         <button class="btn btn-principal btn-chico" data-mix ${n ? '' : 'disabled'}>🎉 Mix de juegos</button>
         <button class="btn btn-borde btn-chico" data-sorpresa ${n ? '' : 'disabled'}>🎲 Que decida la suerte</button>
       </div></div>`;
@@ -362,7 +384,7 @@
 
   function pintarEscenario() {
     const base = S.r ? Object.assign({}, S.r, { respondieron: 0, esperados: 0, aciertos: 0 }) : null;
-    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil], lectura(),
+    const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil], lectura(), S.juegos,
       // La cuenta y la pausa van aparte: no deben repetir las animaciones del resultado.
       S.plan && Object.assign({}, S.plan, { sigueEn: 0, pausa: 0 }),
       S.phase === 'LOBBY' || S.phase === 'PODIUM' ? S.players.map((p) => [p.id, p.nombre, p.avatar, p.joined, p.paused, p.puntos, p.bot]) : 0]);
@@ -435,13 +457,13 @@
     if (S.phase === 'LOBBY') { ultimoJuego = null; narrar('lobby'); return; }
 
     let entrarRonda = null;
-    const inicial = !['VOTING', 'ACTING'].includes(S.phase) || S.game === 'mas';
+    const inicial = !['VOTING', 'ACTING'].includes(S.phase) || ['mas', 'prefieres'].includes(S.game);
     if (inicial) {
       audio.callarVoces();
       audio.sfx('ronda');
       const cambio = ultimoJuego !== S.game;
       if (cambio && S.game === 'locas') audio.sfx('boing', { en: 0.25 });
-      if (cambio && S.game === 'trivia') audio.sfx('ding', { en: 0.25 });
+      if (cambio && [...DE_OPCIONES, 'ojo'].includes(S.game)) audio.sfx('ding', { en: 0.25 });
       if (S.plan && S.plan.doble) audio.sfx('brillo', { en: 0.5 });
       ultimoJuego = S.game;
       entrarRonda = () => director.ronda(S.game, cambio);
@@ -468,7 +490,7 @@
     const vigente = () => S && clave(S) === k;
     telonSuspenso();
     const hayPuntos = x.ganadores.length > 0;
-    const unGanador = x.ganadores.length === 1 && ['mas', 'locas', 'trivia'].includes(S.game);
+    const unGanador = x.ganadores.length === 1 && S.game !== 'impostor' && S.game !== 'mimica';
     audio.callarVoces();
     audio.apurar(false);
     audio.cortarMusica(true);
@@ -476,7 +498,7 @@
     // Antes del redoble: a veces anuncia, y el nombre aparece justo en el golpe.
     const anuncio = unGanador && director.sacar('anuncio', [true, false]) ? 'ganador'
       : x.motivo === 'todos' ? 'todos'
-      : x.motivo !== 'tiempo' ? '' : ['trivia', 'mimica'].includes(S.game) ? 'tiempo_corto' : 'tiempo';
+      : x.motivo !== 'tiempo' ? '' : [...DE_OPCIONES, 'ojo', 'mimica'].includes(S.game) ? 'tiempo_corto' : 'tiempo';
     const dijo = anuncio ? await Promise.race([director.decir('antes', anuncio), esperar(6000)]) : false;
     if (!vigente()) return;
     await esperar(director.suspenso(S.game, dijo));
@@ -506,6 +528,14 @@
       final = n ? 'gana' : 'pierde';
       momento = n >= 5 ? 'bien' : n ? '' : 'nadie';
       narrar('mimica_fin', Object.assign(v, { total: `${n} ${n === 1 ? 'palabra' : 'palabras'}` }));
+    } else if (S.game === 'prefieres') {
+      const empate = x.top.length === 2;
+      if (empate) { final = 'empate'; momento = 'empate'; }
+      else momento = hayPuntos ? 'comentar' : '';
+      narrar(empate ? 'empate' : hayPuntos ? 'victoria_varios' : 'sin_votos', v);
+    } else if (S.game === 'ojo') {
+      momento = x.lista.some((c) => !c.dif) ? 'bien' : '';
+      narrar(hayPuntos ? victoria : 'sin_votos', v);
     } else {
       if (hayPuntos && x.acertaron.length === S.r.jugadores.length) momento = 'bien';
       narrar(hayPuntos ? victoria : 'trivia_fail', v);
@@ -575,10 +605,10 @@
         faltaUno.dicho = true;
         comentario.en = Date.now() + 25000;
         narrar('esperando_uno', { pendiente: jugador(faltan[0]).nombre });
-        if (S.game !== 'trivia') director.decir('espera', 'falta_uno');
+        if (!S.r.endsAt) director.decir('espera', 'falta_uno');
       }
     }
-    if (S.game !== 'trivia' && faltan.length && Date.now() > comentario.en) {
+    if (!S.r.endsAt && faltan.length && Date.now() > comentario.en) {
       comentario.en = Date.now() + 45000;
       director.decir('espera', { mas: 'espera_mas', impostor: 'espera_impostor' }[S.game] || 'espera');
     }
@@ -705,7 +735,7 @@
     else if ('mix' in el.dataset) enviar('mix', { rondas: 2 });
     else if ('sorpresa' in el.dataset) {
       audio.sfx('dado');
-      juegoAnterior = juegoAlAzar(personas(S.players), juegoAnterior);
+      juegoAnterior = juegoAlAzar(S, juegoAnterior);
       enviar('start', { game: juegoAnterior, rondas: 2 });
     }
     else if (el.dataset.actor) enviar('setActor', { actor: el.dataset.actor });
@@ -740,6 +770,8 @@
     alternar('#btn-voces', 'voces');
     ponerTactil(tactil);
     addEventListener('resize', encajar);
+    // El narrador o el marcador pueden ocupar otra línea y dejarle menos lugar a la escena.
+    if (window.ResizeObserver) new ResizeObserver(encajar).observe($('#escenario'));
     if (document.fonts) document.fonts.ready.then(encajar);
     $('#btn-tactil').addEventListener('click', () => {
       ponerTactil(!tactil);

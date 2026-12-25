@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, $, $$, esc, completar, toast, ahora, api, mando, cuentaMix, finLectura } = window.NDJ;
+  const { JUEGOS, numero, $, $$, esc, completar, toast, ahora, api, mando, cuentaMix, finLectura } = window.NDJ;
   const CLAVE = 'ndj_jugador';
   const RETRASO_PODIO = 13500;
   const RETRASO_RESULTADO = 6500; // deja que la pantalla principal revele primero
@@ -169,7 +169,8 @@
     const r = S.r;
     if (Date.now() < reveladoEn.en) return mensaje('🥁', 'Mira la pantalla', 'Viene el resultado.');
     let detalle = '';
-    if (S.game === 'trivia') detalle = `La respuesta era ${r.correcta}: ${esc(r.opciones[r.correcta])}.`;
+    if (S.game === 'ojo') detalle = `Eran ${numero(r.correcta)} ${esc(r.unidad)}.${r.miVoto === null ? '' : ` Tú dijiste ${numero(r.miVoto)}.`}`;
+    if (['trivia', 'emojis'].includes(S.game)) detalle = `La respuesta era ${r.correcta}: ${esc(r.opciones[r.correcta])}.`;
     if (S.game === 'impostor') detalle = r.esImpostor ? (r.atrapado ? 'Te atraparon.' : 'Te saliste con la tuya.') : (r.atrapado ? 'Atraparon al impostor.' : 'El impostor se escapó.');
     const mios = jugador(yo.id).puntos;
     const lugar = S.players.filter((p) => p.puntos > mios).length + 1;
@@ -230,9 +231,20 @@
         <button class="btn btn-si" data-palabra="si" ${w ? '' : 'disabled'}>✅ Acertaron</button>
         <button class="btn btn-borde" data-palabra="no" ${w ? '' : 'disabled'}>⏭️ Pasar</button></div>`;
     }
-    if (S.game === 'trivia') {
-      if (voto !== null) return espera(`Marcaste ${voto}: ${esc(r.opciones[voto])}`);
+    if (S.game === 'prefieres') {
+      if (voto !== null) return espera(`Prefieres: ${esc(r.opciones[voto])}`);
+      return `<p class="pregunta-movil">¿Qué prefieres?</p><div class="botones-lados">${['A', 'B'].map((l) => `<button class="opcion op-${l}" data-valor="${l}"><span>${esc(r.opciones[l])}</span></button>`).join('<em>o</em>')}</div>
+        <p class="nota">Los puntos son para la mayoría.</p>`;
+    }
+    if (S.game === 'ojo') {
+      if (voto !== null) return espera(`Dijiste ${numero(voto)}`);
       return `<p class="pregunta-movil">${esc(r.pregunta)} <span class="reloj-movil" data-reloj></span></p>
+        <form id="calculo" class="calculo" novalidate><input name="numero" inputmode="numeric" pattern="[0-9]*" maxlength="9" autocomplete="off" enterkeyhint="send" aria-label="Tu número" placeholder="0"><span>${esc(r.unidad)}</span>
+        <button class="btn btn-principal">Enviar</button></form><p class="nota">Gana quien más se acerque.</p>`;
+    }
+    if (['trivia', 'emojis'].includes(S.game)) {
+      if (voto !== null) return espera(`Marcaste ${voto}: ${esc(r.opciones[voto])}`);
+      return `<p class="pregunta-movil">${S.game === 'emojis' ? `<b class="acertijo-movil">${esc(r.pregunta)}</b>${esc(r.categoria)} ` : `${esc(r.pregunta)} `}<span class="reloj-movil" data-reloj></span></p>
         <div class="botones-trivia">${['A', 'B', 'C', 'D'].map((l) => `<button class="opcion op-${l}" data-valor="${l}"><strong>${l}</strong><span>${esc(r.opciones[l])}</span></button>`).join('')}</div>`;
     }
     return '';
@@ -267,7 +279,7 @@
     const voto = r && (r.miVoto !== null && r.miVoto !== undefined || r.miCarta !== null && r.miCarta !== undefined);
     // Mientras decide, su respuesta ocupa toda la pantalla; las reacciones vuelven al contestar.
     const decide = !!r && !S.yo.paused && !voto && !(envio && envio.k === clave()) && !leyendo
-      && ['VOTING', 'PICKING', 'ANSWERING'].includes(S.phase) && !!$('#player-main [data-valor]');
+      && ['VOTING', 'PICKING', 'ANSWERING'].includes(S.phase) && !!$('#player-main [data-valor], #calculo');
     $('#player').classList.toggle('decidiendo', decide);
     masAbajo();
     mando.pintar(S, {
@@ -369,7 +381,17 @@
     }
   }
 
+  function enviarCalculo(e) {
+    if (e.target.id !== 'calculo') return;
+    e.preventDefault();
+    const digitos = e.target.numero.value.replace(/\D/g, '');
+    if (!digitos) { toast('Escribe un número.'); e.target.numero.focus(); return; }
+    e.target.numero.blur();
+    responder(Number(digitos));
+  }
+
   function iniciar() {
+    $('#player').addEventListener('submit', enviarCalculo);
     $('#player').addEventListener('click', alTocar);
     document.addEventListener('pointerdown', () => window.NDJ.mantenerDespierto(), { once: true });
     sync = api.crearSync({

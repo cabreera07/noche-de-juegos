@@ -1,6 +1,6 @@
 # Noche de Juegos
 
-Cinco juegos de fiesta para 1 a 10 personas: una pantalla central (iPad, TV o laptop) y un celular por jugador. HTML, CSS y JavaScript puro en GitHub Pages, con Google Sheets y Apps Script como servidor.
+Ocho juegos de fiesta para 1 a 10 personas: una pantalla central (iPad, TV o laptop) y un celular por jugador. HTML, CSS y JavaScript puro en GitHub Pages, con Google Sheets y Apps Script como servidor.
 
 ## Qué ya está hecho en este proyecto
 
@@ -22,7 +22,7 @@ Sigue estos pasos completos solo si quieres montar otra copia.
 
 1. En el editor de Apps Script elige la función `setupSheet` y pulsa **Ejecutar**.
 2. Acepta los permisos. Si aparece "Google no ha verificado esta app", entra en **Configuración avanzada → Ir a Noche de Juegos**. Es tu propio script.
-3. En la hoja aparecen 9 pestañas con contenido de ejemplo. Volver a ejecutar la función no borra nada: solo crea las pestañas que falten.
+3. En la hoja aparecen 12 pestañas con contenido de ejemplo. Volver a ejecutar la función no borra nada: solo crea las pestañas que falten.
 
 ### 3. Desplegar el Web App
 
@@ -45,7 +45,7 @@ El QR usa la dirección donde está abierta la página, así que no sirve si abr
 Cada persona escribe su nombre y elige uno de 11 avatares al entrar desde su celular. No se repiten nombres ni avatares en la mesa. Caben 10 personas.
 
 - **De 1 a 2 personas:** los bots completan la mesa solos y se retiran cuando llegan más personas. Con **Agregar bot** sumas más a mano.
-- **Mix de juegos:** se eligen 1, 2, 3 o 5 rondas por juego y los cinco se alternan sin repetir el mismo dos veces seguidas; al final sale el podio. Tras cada resultado avanza solo (unos 10 segundos para verlo; se puede pausar desde el celular con el control) y la última ronda vale doble. El tiempo se cambia en `AVANCE_MIX_MS` de `Code.gs`. Un juego suelto también termina al cumplir sus rondas. Con una sola persona el mix omite Mímica.
+- **Mix de juegos:** se eligen 1, 2, 3 o 5 rondas por juego y todos se alternan sin repetir el mismo dos veces seguidas; al final sale el podio. Tras cada resultado avanza solo (unos 10 segundos para verlo; se puede pausar desde el celular con el control) y la última ronda vale doble. El tiempo se cambia en `AVANCE_MIX_MS` de `Code.gs`. Un juego suelto también termina al cumplir sus rondas. Con una sola persona el mix omite Mímica.
 - **Control desde un celular:** la primera persona que entra elige juegos, avanza rondas y ajusta sonido, volumen y jugadores con el botón 🎮 Control. Puede pasarlo a otra persona; si pierde la conexión unos 25 segundos, cualquiera puede tomarlo. El botón 🎮 de la pantalla principal muestra los controles ahí, como respaldo.
 - **Una persona en computadora:** la portada ofrece jugar contra los bots con la pantalla y el celular lado a lado.
 - **Mímica** necesita 2 personas, porque alguien debe adivinar.
@@ -53,6 +53,14 @@ Cada persona escribe su nombre y elige uno de 11 avatares al entrar desde su cel
 - **Otra noche:** toca **Reiniciar partida**. Pone los puntos en cero y saca a quienes ya no están; los celulares abiertos vuelven a entrar solos.
 
 La pestaña `Jugadores` la llena la app; no hace falta editarla.
+
+## Juegos agregados después: ¿Qué prefieres?, A ojo y Emojis
+
+- **¿Qué prefieres?** Dos opciones; 100 puntos a quien vote con la mayoría y 50 a todos si hay empate.
+- **A ojo:** una pregunta cuya respuesta es un número. El más cercano suma 200 (300 si es exacto) y el que sigue, 100.
+- **Emojis:** cuatro opciones contra reloj, con los mismos puntos que Trivia.
+
+Si tu copia ya estaba instalada, reemplaza `Code.gs` y `Contenido.gs` en Apps Script y publica una **nueva versión** de la implementación. Las pestañas `Prefieres`, `AOjo` y `Emojis` se crean solas y lo demás no se toca. Mientras no lo hagas, solo aparecen los cinco juegos originales.
 
 ## El Impostor
 
@@ -80,7 +88,7 @@ Opcional: `nombre_ana.mp3`, `nombre_joseluis.mp3`... con el nombre de cada jugad
 
 ## Contenido propio
 
-La hoja incluye 106 preguntas de más probable, 120 palabras de impostor, 90 frases y 235 cartas de Respuestas Locas, 187 mímicas y 140 trivias. Agrega, cambia o borra filas en cualquiera de esas pestañas; `Contenido.gs` solo se usa en la instalación. Cuando se acaban las preguntas sin usar, la columna `usada` se reinicia sola. En Respuestas Locas la columna `tipo` une cada frase con cartas que le quedan: `cosa` ("un pato enojado"), `hacer` ("roncar") o `dicho` ("Yo no fui."); `{jugador}` se cambia por alguien de la mesa. En `Frases_Host` puedes poner varias frases por evento y se elige una al azar.
+La hoja incluye 106 preguntas de más probable, 120 palabras de impostor, 90 frases y 235 cartas de Respuestas Locas, 187 mímicas, 140 trivias, 60 dilemas, 55 preguntas de A ojo y 66 acertijos de emojis. Agrega, cambia o borra filas en cualquiera de esas pestañas; `Contenido.gs` solo se usa en la instalación. Cuando se acaban las preguntas sin usar, la columna `usada` se reinicia sola. En Respuestas Locas la columna `tipo` une cada frase con cartas que le quedan: `cosa` ("un pato enojado"), `hacer` ("roncar") o `dicho` ("Yo no fui."); `{jugador}` se cambia por alguien de la mesa. En `Frases_Host` puedes poner varias frases por evento y se elige una al azar.
 
 ## Si algo falla
 

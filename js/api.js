@@ -8,8 +8,15 @@
     impostor: { nombre: 'El Impostor', corto: 'El Impostor', icono: '🎭', nota: 'Todos saben la palabra menos uno' },
     locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Pónganle el peor final a la frase' },
     mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas', minimo: 2 },
-    trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj' }
+    trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj' },
+    prefieres: { nombre: '¿Qué prefieres?', corto: '¿Qué prefieres?', icono: '⚖️', nota: 'Dos opciones: gana la mayoría' },
+    ojo: { nombre: 'A ojo', corto: 'A ojo', icono: '🔢', nota: 'Digan un número: gana quien más se acerque' },
+    emojis: { nombre: 'Emojis', corto: 'Emojis', icono: '🧩', nota: 'Descifren la película, el cuento o el dicho' }
   };
+  const ORIGINALES = ['mas', 'impostor', 'locas', 'mimica', 'trivia'];
+  /** Juegos que conoce el servidor. Uno sin actualizar no manda la lista: solo tiene los originales. */
+  const disponibles = (estado) => Object.keys(JUEGOS).filter((k) => ((estado && estado.juegos) || ORIGINALES).includes(k));
+  const numero = (n) => Number(n).toLocaleString('es-MX');
 
   const $ = (sel, raiz) => (raiz || document).querySelector(sel);
   const $$ = (sel, raiz) => Array.from((raiz || document).querySelectorAll(sel));
@@ -34,8 +41,9 @@
   /** Personas (sin bots) que están jugando, y a qué juegos les alcanza. */
   const personas = (players) => players.filter((p) => p.joined && !p.bot && !p.paused).length;
   const alcanza = (juego, n) => n >= (JUEGOS[juego].minimo || 1);
-  function juegoAlAzar(n, menos) {
-    const posibles = Object.keys(JUEGOS).filter((k) => k !== menos && alcanza(k, n));
+  function juegoAlAzar(estado, menos) {
+    const n = personas(estado.players);
+    const posibles = disponibles(estado).filter((k) => k !== menos && alcanza(k, n));
     return posibles[Math.floor(Math.random() * posibles.length)];
   }
 
@@ -214,7 +222,7 @@
   }
 
   window.NDJ = {
-    cuentaMix, finLectura, JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, ir,
+    cuentaMix, finLectura, JUEGOS, disponibles, numero, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, ir,
     api: { get, post, crearSync }, pintarConexion, mantenerDespierto
   };
   document.addEventListener('DOMContentLoaded', arrancar);

@@ -994,3 +994,206 @@ const BANCO_FRASES = [
   ['podio', 'La noche es de {ganador}. Los demás hicieron acto de presencia.'],
   ['podio', 'Aplausos para {ganador}. Revancha cuando quieran.']
 ];
+
+/** ¿Qué prefieres? Una por línea: opción A | opción B */
+const BANCO_PREFIERES = lineas_(`
+Tener un dragón del tamaño de un gato|Tener un gato del tamaño de un dragón
+Hablar con los animales|Hablar todos los idiomas
+Poder volar, pero muy lento|Correr rapidísimo, pero solo de espaldas
+Vivir sin música|Vivir sin películas
+Comer solo dulce un año|Comer solo salado un año
+Viajar al pasado|Viajar al futuro
+Tener siempre frío|Tener siempre calor
+Bailar cada vez que oyes tu nombre|Cantar cada vez que saludas
+Saber leer la mente|Ser invisible
+Tener un mayordomo robot|Tener un chef personal
+Vivir en una casa del árbol|Vivir en un submarino
+Renunciar al queso|Renunciar al chocolate
+Que tu perro hable|Que tu perro maneje
+Pelear con cien patos pequeños|Pelear con un pato gigante
+Llegar siempre una hora antes|Llegar siempre veinte minutos tarde
+Usar zapatos de payaso un mes|Usar peluca de colores un mes
+Vacaciones en la playa|Vacaciones en la montaña
+Tener tres manos|Tener tres piernas
+Estornudar confeti|Llorar limonada
+No usar celular una semana|No bañarte una semana
+Desayuno todo el día|Cena todo el día
+Ser el más chistoso de la mesa|Ser el más inteligente de la mesa
+Vivir en un castillo embrujado|Acampar en un cementerio
+Tener memoria perfecta|Olvidar lo que tú quieras
+Tacos para siempre|Pizza para siempre
+Ser famoso y sin dinero|Ser rico y desconocido
+Tener ojos en la nuca|Tener orejas de elefante
+Que siempre sea Navidad|Que siempre sea tu cumpleaños
+Bañarte con agua helada|Dormir sin almohada
+Hablar solo en rimas|Hablar solo susurrando
+Tener un clon que trabaje por ti|Tener un botón para pausar el tiempo
+Comer una cebolla entera|Tomarte un vaso de vinagre
+Ser un pez en una pecera de lujo|Ser un pájaro en plena ciudad
+Que se te caiga el celular|Que se te caiga la comida
+Un año sin internet|Un año sin postres
+Vivir en la Luna|Vivir en el fondo del mar
+Tener el pelo hasta el piso|No tener nada de pelo
+Que tu mamá lea tus mensajes|Que tu jefe lea tus mensajes
+Lavar los platos siempre|Barrer la casa siempre
+Un elefante de mascota|Un pingüino de mascota
+Ganar siempre en los juegos de mesa|Ganar siempre las discusiones
+Que llueva sopa|Que nieve queso rallado
+Ir a una fiesta en pijama|Ir a dormir con traje de gala
+Tener risa de hiena|Tener voz de ardilla
+Conocer a tus bisabuelos|Conocer a tus bisnietos
+Vivir en una caricatura|Vivir en una película de acción
+Ser superhéroe sin poderes|Ser villano muy amable
+Saltarte todas las filas|Encontrar siempre estacionamiento
+Un karaoke frente a mil personas|Un discurso frente a mil personas
+Tener las manos siempre pegajosas|Tener los calcetines siempre mojados
+Que te persiga un ganso|Que te persiga una abeja
+Comer con palillos la sopa|Comer con cuchara la carne
+Despertar siempre a las 5 a. m.|Dormirte siempre a las 7 p. m.
+Adivinar el final de toda película|No recordar ninguna película y verla como nueva
+Tener un jardín de dulces|Tener una alberca de gelatina
+Volver a ser niño un día|Ser adulto mayor un día
+Oler a ajo|Oler a pescado
+Tener alas pequeñas que no vuelan|Tener cola de mono
+Ver todo en blanco y negro|Oír todo como en una llamada mala
+Regalar siempre calcetines|Recibir siempre calcetines
+`);
+
+/** A ojo: pregunta | respuesta (solo el número) | unidad */
+const BANCO_OJO = lineas_(`
+¿Cuántos huesos tiene el cuerpo de una persona adulta?|206|huesos
+¿Cuántas teclas tiene un piano estándar?|88|teclas
+¿Cuántas casillas tiene un tablero de ajedrez?|64|casillas
+¿Cuántas fichas tiene un dominó clásico, de doble seis?|28|fichas
+¿Cuántas cartas tiene una baraja de póker, sin comodines?|52|cartas
+¿Cuántos dientes tiene un adulto, con las muelas del juicio?|32|dientes
+¿Cuántos dientes de leche tiene un niño?|20|dientes
+¿Cuántos puntos suman las seis caras de un dado?|21|puntos
+¿Cuántos minutos tiene un día?|1440|minutos
+¿Cuántas horas tiene una semana?|168|horas
+¿Cuántos segundos tiene un día?|86400|segundos
+¿Cuántos países son miembros de la ONU?|193|países
+¿Cuántos países hay en África, según la ONU?|54|países
+¿Cuántos países independientes hay en América?|35|países
+¿Cuántas entidades federativas tiene México?|32|entidades
+¿Con cuántos países y territorios tiene frontera Brasil?|10|fronteras
+¿Cuántos metros mide el monte Everest?|8849|metros
+¿Cuántos metros mide el Aconcagua, la montaña más alta de América?|6961|metros
+¿Cuántos metros mide el monte Fuji?|3776|metros
+¿Cuántos metros mide la Torre Eiffel, con todo y antenas?|330|metros
+¿Cuántos metros mide el Burj Khalifa, el edificio más alto de Dubái?|828|metros
+¿Cuántos pisos tiene el Empire State?|102|pisos
+¿Cuántos escalones tiene en total la pirámide de Kukulkán, en Chichén Itzá?|365|escalones
+¿Cuántos metros se corren en un maratón?|42195|metros
+¿Cuántos kilómetros hay, en promedio, de la Tierra a la Luna?|384400|kilómetros
+¿Cuántos kilómetros mide el diámetro de la Tierra?|12742|kilómetros
+¿Cuántos kilómetros recorre la luz en un segundo?|299792|kilómetros
+¿Cuántos metros por segundo recorre el sonido en el aire, a 20 grados?|343|metros
+¿Cuántos centímetros de ancho tiene una portería de fútbol?|732|centímetros
+¿A cuántos centímetros del piso está el aro de básquetbol?|305|centímetros
+¿Cuántas cuerdas tiene un arpa de concierto?|47|cuerdas
+¿Cuántas letras tiene el abecedario español?|27|letras
+¿Cuántos corazones tiene un pulpo?|3|corazones
+¿Cuántas patas tiene un cangrejo, contando las pinzas?|10|patas
+¿Cuántos cromosomas tiene una célula humana normal?|46|cromosomas
+¿Cuántas vértebras tiene el cuello de una jirafa?|7|vértebras
+¿Cuántos elementos tiene la tabla periódica?|118|elementos
+¿Cuántos huesos tiene una mano, con la muñeca?|27|huesos
+¿Cuántos huesos tiene un pie, con el tobillo?|26|huesos
+¿A cuántos grados Fahrenheit hierve el agua al nivel del mar?|212|grados
+¿Cuántos gramos tiene una libra, en números redondos?|454|gramos
+¿Cuántos metros tiene una milla, en números redondos?|1609|metros
+¿Cuántas piezas pequeñas se ven por fuera en un cubo de Rubik clásico?|26|piezas
+¿Cuántas casillas tiene un sudoku clásico?|81|casillas
+¿Cuántas casillas tiene un tablero de Scrabble?|225|casillas
+¿Cuántos meses dura el embarazo de una elefanta, más o menos?|22|meses
+¿Cuántos días terrestres tarda Mercurio en darle la vuelta al Sol?|88|días
+¿Cuántos días terrestres tarda Marte en darle la vuelta al Sol?|687|días
+¿Cuántos años terrestres tarda Neptuno en darle la vuelta al Sol?|165|años
+¿Cuántos números tiene una ruleta europea, con el cero?|37|números
+¿Cuántas estrellas tiene la bandera de Brasil?|27|estrellas
+¿Cuántas rayas tiene la bandera de Estados Unidos?|13|rayas
+¿Cuántas estrellas tiene la bandera de la Unión Europea?|12|estrellas
+¿Cuántos capítulos suman las dos partes de Don Quijote?|126|capítulos
+¿Cuántas sinfonías terminó Beethoven?|9|sinfonías
+`);
+
+/** Emojis: emojis | respuesta correcta | tres opciones falsas */
+const BANCO_EMOJIS = {
+  'Película': lineas_(`
+    🦁👑|El Rey León|Madagascar|Tarzán|El libro de la selva
+    🐠🔍🌊|Buscando a Nemo|La Sirenita|Tiburón|Moana
+    🚢🧊💔|Titanic|Piratas del Caribe|La era de hielo|Náufrago
+    🏠🎈👴|Up|Mi pobre angelito|Mary Poppins|El mago de Oz
+    👻🚫🔫|Los cazafantasmas|Casper|Coco|Hombres de negro
+    🐀👨‍🍳🇫🇷|Ratatouille|Stuart Little|Paddington|Chocolat
+    🦖🏝️🚙|Jurassic Park|King Kong|Godzilla|La era de hielo
+    🧊👸⛄|Frozen|Blancanieves|La era de hielo|Valiente
+    🤠🚀🧸|Toy Story|Wall-E|Buzz y Bella|Ted
+    💀🎸🌼|Coco|El cadáver de la novia|Escuela de rock|Beetlejuice
+    👦⚡🧙|Harry Potter|El señor de los anillos|Thor|Merlín
+    🕷️🧑🏙️|El Hombre Araña|Batman|Ant-Man|Aracnofobia
+    🦇🌃🚗|Batman|Drácula|Taxi Driver|Hotel Transylvania
+    🥊🇺🇸🐢|Rocky|Las Tortugas Ninja|Capitán América|Karate Kid
+    👽🚲🌕|E.T.|Alien|Volver al futuro|Hombres de negro
+    🏠👦🎄|Mi pobre angelito|El Grinch|El expreso polar|Elf
+    🐼🥋|Kung Fu Panda|Karate Kid|Mulán|Zootopia
+    🍫🏭🎩|Charlie y la fábrica de chocolate|Matilda|Ratatouille|Wonka y los piratas
+    🧞‍♂️🕌🐒|Aladdín|Simbad|El libro de la selva|El príncipe de Egipto
+    🚗⚡🏁|Cars|Rápidos y furiosos|Turbo|Volver al futuro
+    🤖🌱🚀|Wall-E|Robots|Interestelar|Transformers
+    👨‍👩‍👧‍👦🦸🔴|Los Increíbles|Los Cuatro Fantásticos|Avengers|Mini espías
+  `),
+  'Cuento': lineas_(`
+    👧🔴🐺|Caperucita Roja|Los tres cochinitos|Ricitos de Oro|Pedro y el lobo
+    🐷🐷🐷🐺|Los tres cochinitos|Caperucita Roja|La granja de los animales|El lobo y los siete cabritos
+    👸🍎😴|Blancanieves|La Bella Durmiente|Cenicienta|Rapunzel
+    👠🎃🕛|Cenicienta|Blancanieves|El gato con botas|La princesa y el guisante
+    🤥👃🧚|Pinocho|El soldadito de plomo|Peter Pan|El sastrecillo valiente
+    👧🐻🐻🐻|Ricitos de Oro|Caperucita Roja|Hansel y Gretel|Masha y el lobo
+    🏠🍬🧙‍♀️|Hansel y Gretel|La Bella Durmiente|Rapunzel|El mago de Oz
+    🦆😢🦢|El patito feo|La gallina de los huevos de oro|Los músicos de Bremen|El cuervo y el zorro
+    🐱👢🎩|El gato con botas|Alicia en el país de las maravillas|Pulgarcito|El flautista de Hamelín
+    🐢🐇🏁|La liebre y la tortuga|Alicia en el país de las maravillas|La zorra y las uvas|El conejo de felpa
+    👧🐇🕳️🎩|Alicia en el país de las maravillas|La liebre y la tortuga|Pulgarcita|El mago de Oz
+    👸🐸💋|El príncipe rana|La Sirenita|La Bella y la Bestia|Pulgarcita
+  `),
+  'Dicho popular': lineas_(`
+    🐦✋💯🕊️|Más vale pájaro en mano que cien volando|Cría cuervos y te sacarán los ojos|Dos pájaros de un tiro|A vuelo de pájaro
+    🐶🗣️🚫🦷|Perro que ladra no muerde|Muerto el perro, se acabó la rabia|A otro perro con ese hueso|El perro es el mejor amigo
+    👀🚫❤️🚫|Ojos que no ven, corazón que no siente|Ojo por ojo, diente por diente|El amor es ciego|Mal de ojo
+    🐟👄💀|Por la boca muere el pez|Como pez en el agua|El pez grande se come al chico|En boca cerrada no entran moscas
+    🤐🚫🦟|En boca cerrada no entran moscas|Por la boca muere el pez|Se hizo la mosca muerta|El silencio es oro
+    🐒👗🐒|Aunque la mona se vista de seda, mona se queda|El hábito no hace al monje|Mono ve, mono hace|Cada oveja con su pareja
+    🌅🙏🤝|Al que madruga, Dios lo ayuda|No por mucho madrugar amanece más temprano|Mañana será otro día|Después de la tormenta sale el sol
+    🐎🎁🚫🦷|A caballo regalado no se le mira el diente|El ojo del amo engorda al caballo|Caballo grande, ande o no ande|Ir a caballo entre dos
+    🦐😴🌊|Camarón que se duerme se lo lleva la corriente|A río revuelto, ganancia de pescadores|Nadar contra la corriente|Aguas pasadas no mueven molino
+    🔨🏠🌳🔪|En casa de herrero, cuchillo de palo|De tal palo, tal astilla|A palabras necias, oídos sordos|El que a hierro mata, a hierro muere
+    ☝️🎯🐦🐦|Matar dos pájaros de un tiro|Más vale pájaro en mano|El que mucho abarca poco aprieta|Dos cabezas piensan mejor que una
+    🌧️🌧️☀️|Después de la tormenta viene la calma|Nunca llueve a gusto de todos|Llover sobre mojado|Al mal tiempo, buena cara
+  `),
+  'Comida': lineas_(`
+    🌽🍃🎄|Tamal|Elote|Palomitas|Quesadilla
+    🥑🍅🧅|Guacamole|Ceviche|Pico de gallo|Gazpacho
+    🍝🥩🍅|Espagueti a la boloñesa|Lasaña|Ravioles|Macarrones con queso
+    🍚🐟🇯🇵|Sushi|Paella|Ramen|Ceviche
+    🍌🍨🍒|Banana split|Malteada|Pay de plátano|Flan
+    🌭🥖🟡|Hot dog|Hamburguesa|Torta|Sándwich de jamón
+    🥚🥔🇪🇸|Tortilla española|Huevos rancheros|Paella|Papas fritas
+    🍞🥛🥚🍁|Pan francés|Flan|Hot cakes|Arroz con leche
+    🍓🥛🍦|Malteada de fresa|Fresas con crema|Yogur|Paleta de fresa
+    🍋🐟🧅🌶️|Ceviche|Sushi|Pescado frito|Sopa de mariscos
+  `),
+  'Lugar': lineas_(`
+    🗼🥐🎨|París|Roma|Londres|Bruselas
+    🗽🍎🚕|Nueva York|Chicago|Londres|Los Ángeles
+    🐪🔺🏜️|Egipto|Marruecos|México|Dubái
+    🎡☕💂|Londres|París|Ámsterdam|Dublín
+    🍕🛵🏛️|Roma|Atenas|Barcelona|Lisboa
+    🦘🏄🐨|Australia|Hawái|Sudáfrica|Nueva Zelanda
+    🎰🌵🎲|Las Vegas|Cancún|Mónaco|Phoenix
+    ⛩️🍣🗻|Japón|China|Corea del Sur|Tailandia
+    🎭🏖️⚽🇧🇷|Río de Janeiro|Buenos Aires|Lima|Cartagena
+    🚣🎭🍝|Venecia|Roma|Ámsterdam|Florencia
+  `)
+};

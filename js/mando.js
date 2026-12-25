@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, personas, alcanza, juegoAlAzar, $, esc, toast } = window.NDJ;
+  const { JUEGOS, disponibles, personas, alcanza, juegoAlAzar, $, esc, toast } = window.NDJ;
   let S = null;
   let ctx = {};               // { oculto, libre, actor }: qué está viendo esta persona
   let enlace = null;          // { enviar, repintar }
@@ -64,13 +64,13 @@
   /** Lista de juegos en el celular de quien tiene el control. */
   function lobby(estado) {
     const n = personas(estado.players);
-    const enMix = Object.keys(JUEGOS).filter((k) => alcanza(k, n)).length;
+    const enMix = disponibles(estado).filter((k) => alcanza(k, n)).length;
     return `<div class="elige"><h2>Elige un juego</h2>
       <p class="nota">${n === 1 ? 'Solo estás tú.' : `Hay ${n} personas.`}${n < 3 ? ' Los bots completan la mesa.' : ''}</p>
       <div class="rondas" role="group" aria-label="Rondas por juego"><span>Rondas por juego</span>${[1, 2, 3, 5].map((x) => `<button data-mando="rondas" data-n="${x}" aria-pressed="${x === rondas}">${x}</button>`).join('')}</div>
       <button class="juego mix" data-mando="mix" ${n && !ocupado ? '' : 'disabled'}><span>🎉</span><div><strong>Mix de juegos</strong><small>${ocupado === 'mix' ? 'Preparando la ronda' : `${enMix * rondas} rondas alternando ${enMix} juegos, la última vale doble`}</small></div></button>
       <p class="nota">O juega uno solo:</p>
-      ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-mando="start" data-juego="${k}" ${alcanza(k, n) && !ocupado ? '' : 'disabled'}>
+      ${disponibles(estado).map((k) => `<button class="juego g-${k}" data-mando="start" data-juego="${k}" ${alcanza(k, n) && !ocupado ? '' : 'disabled'}>
         <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].corto)}</strong><small>${ocupado === `start:${k}` ? 'Preparando la ronda' : esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
       ${boton('sorpresa', '🎲 Que decida la suerte', 'btn-borde', n ? '' : 'disabled')}</div>`;
   }
@@ -167,7 +167,7 @@
     confirmar = { cmd: '', hasta: 0 };
     const orden = (c, extra = {}) => Object.assign({ action: 'mando', cmd: c }, extra);
     if (cmd === 'start' || cmd === 'sorpresa') {
-      const game = cmd === 'start' ? b.dataset.juego : juegoAlAzar(personas(S.players), anterior);
+      const game = cmd === 'start' ? b.dataset.juego : juegoAlAzar(S, anterior);
       anterior = game;
       mandar(`start:${game}`, orden('start', { game, rondas }), true);
     } else if (cmd === 'mix') {
