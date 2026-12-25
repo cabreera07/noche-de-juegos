@@ -82,7 +82,7 @@
   function pintarControl() {
     const c = control();
     let html = '';
-    if (!tactil && c && c.online && S.r) html = ''; // en plena ronda no aporta
+    if (!tactil && c && c.online && (S.r || S.phase === 'LOBBY')) html = ''; // en plena ronda no aporta y el lobby ya lo dice
     else if (!tactil && c && c.online) html = `🎮 <b>${esc(c.nombre)}</b> maneja la partida desde su celular`;
     else if (!tactil && personas(S.players)) html = '🎮 Nadie tiene el control. Toquen <b>Tomar el control</b> en un celular';
     const el = $('#quien-controla');
@@ -278,7 +278,7 @@
         <div class="cartas otras">${otras.map((x, i) => `<div class="carta autor" style="--i:${i};--c:${color(x.id)}">${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos}</strong></footer></div>`).join('')}</div>`;
       return `${cabecera(r)}<h2 class="frase frase-chica">${completar(r.pregunta)}</h2>
         <div class="cartas">${r.res.respuestas.map((x, i) => `<div class="carta autor ${x.votos === max ? 'top' : ''}" style="--i:${i};--c:${color(x.id)}">
-          ${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos ? `${x.votos} ${x.votos === 1 ? 'voto' : 'votos'}` : ''}</strong></footer></div>`).join('')
+          ${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos || ''}</strong></footer></div>`).join('')
           || '<p class="pista">Nadie eligió carta a tiempo.</p>'}</div>`;
     },
     mimica(r) {
@@ -666,7 +666,16 @@
     lanzarReacciones();
   }
 
+  /** Sin las barras del navegador todo se ve más grande. Solo en pantallas anchas; si no se puede, se sigue igual. */
+  function pantallaCompleta() {
+    const d = document.documentElement;
+    const pedir = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (!pedir || window.parent !== window || !matchMedia('(min-aspect-ratio: 3/2)').matches) return;
+    try { Promise.resolve(pedir.call(d)).catch(() => {}); } catch (e) { /* no permitido */ }
+  }
+
   async function iniciarShow() {
+    pantallaCompleta(); // antes de cualquier espera: el navegador exige que sea parte del toque
     await audio.desbloquear();
     mostrado = true;
     $('#telon').hidden = true;

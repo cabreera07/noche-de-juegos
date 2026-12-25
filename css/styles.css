@@ -244,7 +244,7 @@ mark { background: none; color: var(--acento); }
 @media (min-width: 1000px) { .solo-boton { display: block; } }
 
 /* iPad vertical y ventanas angostas */
-@media (max-width: 800px) {
+@media (max-width: 800px) and (max-aspect-ratio: 3/2) {
   .barra { flex-wrap: wrap; }
   .marcador { order: 2; flex-basis: 100%; overflow-x: auto; }
   .atril { min-width: 84px; }
@@ -389,28 +389,59 @@ mark { background: none; color: var(--acento); }
 .apretado .atril-nombre { font-size: .8rem; line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .apretado .atril { justify-content: space-between; }
 
-/* TV: se lee desde el sillón. Nada baja de unos 24 px en 1080p, y el margen evita que la tele recorte las orillas. */
-@media (min-width: 900px) and (min-aspect-ratio: 3/2) {
-  .en-pantalla { font-size: clamp(12px, min(1.6vw, 2.5vh), 60px); }
-  .en-pantalla .host { padding: 1.8vh 2vw; }
-  .en-pantalla .barra { padding: 0 0 .4rem; }
-  .en-pantalla .pie { padding: .3rem 0 0; }
-  .en-pantalla .escenario { padding: .5rem 1rem; }
-  .en-pantalla .atril strong { font-size: 1.6rem; }
+/* TV: se lee desde el otro lado de la sala. La letra parte de lo más grande que cabe
+   y encajar() reduce la escena completa si se pasa. Funciona aunque el navegador conserve sus barras. */
+@media (min-aspect-ratio: 3/2) {
+  .en-pantalla { --suave: #d3daf7; font-size: clamp(8px, min(1.9vw, 3.8vh), 90px); }
+  .en-pantalla .host { padding: 1.6vh 2vw; }
+  .en-pantalla .barra { padding: 0 0 .3rem; }
+  .en-pantalla .marcador { min-height: 0; }
+  .en-pantalla .pie { padding: .2rem 0 0; gap: .2rem; }
+  .en-pantalla .escenario { padding: .3rem .5rem; gap: .6rem; }
+  .en-pantalla .btn-icono { width: 1.4rem; height: 1.4rem; padding: 0; font-size: .9rem; }
+  .en-pantalla .conexion { width: .4rem; height: .4rem; margin: 0 .1rem; }
+  .en-pantalla .atril { padding: .25rem .6rem; }
+  .en-pantalla .atril strong { font-size: 1.35rem; }
   .en-pantalla .marcador:not(.apretado) .atril { gap: 1rem; }
-  .en-pantalla .marcador.apretado { gap: .3rem; }
-  .en-pantalla .apretado .atril { padding-inline: .1rem; }
-  .en-pantalla .apretado .atril-nombre { font-size: .9rem; letter-spacing: -.01em; }
-  .en-pantalla .apretado .atril strong { font-size: 1.35rem; }
-  .en-pantalla .frase { max-width: 26ch; }
-  .en-pantalla .frase-chica { font-size: clamp(1.6rem, 3.4vw, 3.4rem); max-width: 36ch; }
-  .en-pantalla .frase-media { font-size: clamp(2rem, 4.4vw, 4.6rem); max-width: 30ch; }
+  .en-pantalla .marcador.apretado { gap: .25rem; }
+  .en-pantalla .apretado .atril { padding: .2rem .05rem; gap: .1rem; }
+  .en-pantalla .apretado .atril-cara { font-size: 1.25rem; }
+  .en-pantalla .apretado .atril-nombre { font-size: min(.9rem, 1.4vw); letter-spacing: -.02em; }
+  .en-pantalla .apretado .atril strong { font-size: 1.1rem; }
+  .en-pantalla .frase { max-width: 28ch; }
+  .en-pantalla .frase-chica { font-size: clamp(1.6rem, 3.6vw, 3.4rem); max-width: 38ch; }
+  .en-pantalla .frase-media { font-size: clamp(1.9rem, 4.4vw, 4.6rem); max-width: 32ch; }
   .en-pantalla .pista { max-width: 60ch; text-wrap: balance; }
-  .en-pantalla .carta footer { font-size: .8em; gap: .3rem; }
-  .en-pantalla .cartas .carta { flex-basis: 17.4vw; padding: .8rem .9rem; }
-  .en-pantalla .cartas.otras .carta { flex-basis: 16vw; font-size: clamp(1rem, 1.5vw, 1.3rem); }
-  .en-pantalla .cartas.otras footer { font-size: .88em; }
-  .en-pantalla .titulo small { font-size: .92rem; }
+  .en-pantalla .barras, .en-pantalla .cartas, .en-pantalla .opciones, .en-pantalla .dos, .en-pantalla .lobby, .en-pantalla .podio-escena { width: 100%; }
+  .en-pantalla .carta footer { font-size: .85em; gap: .3rem; }
+  .en-pantalla .cartas { gap: .6rem; }
+  .en-pantalla .cartas .carta { flex-basis: 17.6vw; min-height: 0; padding: .5rem .6rem; gap: .4rem; }
+  .en-pantalla .cartas.otras .carta { font-size: 1rem; }
+  .en-pantalla .cartas.otras footer { font-size: .9em; }
+  .en-pantalla .tabla li { padding-block: .1rem; }
+  .en-pantalla .titulos { gap: .4rem 1rem; }
+  .en-pantalla .titulo { line-height: 1.2; }
+  .en-pantalla .titulo small { font-size: .9rem; }
+  .en-pantalla .bloque { min-height: 4.4rem; padding-top: .3rem; }
+  /* Trivia: el reloj va en una sola línea para dejarles el alto a las respuestas. */
+  .en-pantalla .g-trivia .reloj { grid-template-columns: auto 1fr; align-items: center; gap: 1.2rem; width: 100%; }
+  .en-pantalla .g-trivia .reloj strong { font-size: 2.6rem; min-width: 1.3em; }
+  .en-pantalla .opciones { gap: .5rem; }
+  .en-pantalla .opcion { min-height: 0; padding: .5rem .9rem; font-size: clamp(1.3rem, 2.8vw, 2.2rem); }
+  .en-pantalla .telon { gap: 3vh; padding: 2vh 3vw; }
+  .en-pantalla .telon h1 { font-size: min(9vw, 19vh); max-width: none; margin: 3vh auto; }
+  .en-pantalla .telon .cartel p { max-width: 44ch; color: var(--tinta); text-wrap: balance; }
+  .en-pantalla .telon .btn-texto { margin: 0; }
+  /* Lobby: el QR y los nombres de los juegos, enormes. La explicación de cada juego está en el celular. */
+  .en-pantalla .lobby { grid-template-columns: auto 1fr; gap: 3vw; }
+  .en-pantalla .lobby-qr { gap: .3rem; }
+  .en-pantalla .qr { width: min(34vw, 52vh); padding: .3rem; border-radius: .6rem; }
+  .en-pantalla .lobby h2 { font-size: 1.7rem; }
+  .en-pantalla .enlace { font-size: 1rem; }
+  .en-pantalla .lobby-juegos { gap: .4rem; }
+  .solo-ver .lobby-nota, .solo-ver .juego small { display: none; }
+  .solo-ver .juego { min-height: 0; padding: .35rem .8rem; }
+  .solo-ver .juego strong { font-size: min(1.6rem, 3vw); }
 }
 .carta footer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .carta footer strong { flex: none; }
