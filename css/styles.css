@@ -389,6 +389,32 @@ mark { background: none; color: var(--acento); }
 .apretado .atril-nombre { font-size: .8rem; line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .apretado .atril { justify-content: space-between; }
 
+/* TV: se lee desde el sillón. Nada baja de unos 24 px en 1080p, y el margen evita que la tele recorte las orillas. */
+@media (min-width: 900px) and (min-aspect-ratio: 3/2) {
+  .en-pantalla { font-size: clamp(12px, min(1.6vw, 2.5vh), 60px); }
+  .en-pantalla .host { padding: 1.8vh 2vw; }
+  .en-pantalla .barra { padding: 0 0 .4rem; }
+  .en-pantalla .pie { padding: .3rem 0 0; }
+  .en-pantalla .escenario { padding: .5rem 1rem; }
+  .en-pantalla .atril strong { font-size: 1.6rem; }
+  .en-pantalla .marcador:not(.apretado) .atril { gap: 1rem; }
+  .en-pantalla .marcador.apretado { gap: .3rem; }
+  .en-pantalla .apretado .atril { padding-inline: .1rem; }
+  .en-pantalla .apretado .atril-nombre { font-size: .9rem; letter-spacing: -.01em; }
+  .en-pantalla .apretado .atril strong { font-size: 1.35rem; }
+  .en-pantalla .frase { max-width: 26ch; }
+  .en-pantalla .frase-chica { font-size: clamp(1.6rem, 3.4vw, 3.4rem); max-width: 36ch; }
+  .en-pantalla .frase-media { font-size: clamp(2rem, 4.4vw, 4.6rem); max-width: 30ch; }
+  .en-pantalla .pista { max-width: 60ch; text-wrap: balance; }
+  .en-pantalla .carta footer { font-size: .8em; gap: .3rem; }
+  .en-pantalla .cartas .carta { flex-basis: 17.4vw; padding: .8rem .9rem; }
+  .en-pantalla .cartas.otras .carta { flex-basis: 16vw; font-size: clamp(1rem, 1.5vw, 1.3rem); }
+  .en-pantalla .cartas.otras footer { font-size: .88em; }
+  .en-pantalla .titulo small { font-size: .92rem; }
+}
+.carta footer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carta footer strong { flex: none; }
+
 /* Celular */
 .player-barra .ficha > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-barra .conexion[data-estado="ok"] { display: none; }

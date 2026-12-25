@@ -273,12 +273,12 @@
       const [mejor, ...resto] = r.res.respuestas;
       const otras = resto.length > 5 ? resto.filter((x) => x.votos).slice(0, 5) : resto;
       // Con un solo ganador, su frase completa se luce; con empate se muestran todas por igual.
-      if (mejor && mejor.votos && !(otras[0] && otras[0].votos === mejor.votos)) return `${cabecera(r)}<h2 class="frase remata">${completar(r.pregunta, mejor.texto)}</h2>
+      if (mejor && mejor.votos && !(otras[0] && otras[0].votos === mejor.votos)) return `${cabecera(r)}<h2 class="frase frase-media remata">${completar(r.pregunta, mejor.texto)}</h2>
         <p class="autor-frase">${ficha(mejor.id, ` <em>+${r.res.puntos[mejor.id]}</em>`)} <span>${mejor.votos} ${mejor.votos === 1 ? 'voto' : 'votos'}</span></p>
         <div class="cartas otras">${otras.map((x, i) => `<div class="carta autor" style="--i:${i};--c:${color(x.id)}">${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos}</strong></footer></div>`).join('')}</div>`;
       return `${cabecera(r)}<h2 class="frase frase-chica">${completar(r.pregunta)}</h2>
         <div class="cartas">${r.res.respuestas.map((x, i) => `<div class="carta autor ${x.votos === max ? 'top' : ''}" style="--i:${i};--c:${color(x.id)}">
-          ${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos} ${x.votos === 1 ? 'voto' : 'votos'}</strong></footer></div>`).join('')
+          ${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos ? `${x.votos} ${x.votos === 1 ? 'voto' : 'votos'}` : ''}</strong></footer></div>`).join('')
           || '<p class="pista">Nadie eligió carta a tiempo.</p>'}</div>`;
     },
     mimica(r) {
@@ -296,7 +296,7 @@
     trivia(r) {
       const fin = S.phase === 'REVEAL';
       const quienes = (l) => (fin ? Object.keys(r.res.votos).filter((id) => r.res.votos[id] === l).map((id) => `<b title="${esc(jugador(id).nombre)}">${esc(jugador(id).avatar)}</b>`).join('') : '');
-      return `${cabecera(r)}<h2 class="frase ${fin ? 'frase-chica' : ''}">${esc(r.pregunta)}</h2>
+      return `${cabecera(r)}<h2 class="frase ${fin ? 'frase-chica' : 'frase-media'}">${esc(r.pregunta)}</h2>
         <div class="opciones">${['A', 'B', 'C', 'D'].map((l) => `<div class="opcion op-${l} ${fin ? (l === r.res.correcta ? 'correcta' : 'apagada') : ''}">
           <strong>${l}</strong><span>${esc(r.opciones[l])}</span><i>${quienes(l)}</i></div>`).join('')}</div>
         ${fin ? (r.res.rapido ? `<p class="pista">⚡ ${esc(jugador(r.res.rapido).nombre)} contestó primero y suma ${S.plan && S.plan.doble ? 100 : 50} extra.</p>${premios(r.res.puntos)}` : '<p class="pista">Nadie acertó.</p>') : reloj()}`;
@@ -337,13 +337,15 @@
     // Con empate se comparte el lugar.
     const lugar = (p) => o.filter((x) => x.puntos > p.puntos).length;
     const tres = o.slice(0, 3);
+    // Con mesa grande, la tabla sigue desde el cuarto: los tres primeros ya están en el podio.
+    const tabla = o.length > 6 ? o.slice(3) : o;
     return `<div class="podio-escena"><div class="podio">${[1, 0, 2].filter((i) => tres[i]).map((i) => {
       const p = tres[i];
       return `<div class="escalon e${lugar(p)}" style="--c:${color(p.id)}"><span class="cara-grande">${esc(p.avatar)}</span>
         <b>${esc(p.nombre)}</b><div class="bloque"><i>${MEDALLAS[lugar(p)]}</i><strong>${p.puntos}</strong></div></div>`;
     }).join('')}</div>
       <div class="podio-lado">
-        <ol class="tabla">${o.map((p) => `<li style="--c:${color(p.id)}"><span>${lugar(p) + 1}.º</span><b>${esc(p.avatar)} ${esc(p.nombre)}</b><strong>${p.puntos}</strong></li>`).join('')}</ol>
+        <ol class="tabla">${tabla.map((p) => `<li style="--c:${color(p.id)}"><span>${lugar(p) + 1}.º</span><b>${esc(p.avatar)} ${esc(p.nombre)}</b><strong>${p.puntos}</strong></li>`).join('')}</ol>
         <div class="titulos">${(S.podio ? S.podio.titulos : []).map((t) => `<div class="titulo"><strong>${esc(t.titulo)}</strong><span>${esc(nombres(t.ids))}</span><small>${esc(t.detalle)}</small></div>`).join('')}</div>
       </div></div>`;
   }
