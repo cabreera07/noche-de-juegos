@@ -329,6 +329,7 @@
     else narrar('esperando_varios');
     // La voz va al final para que su subtítulo no lo tape la frase escrita.
     if (entrarRonda) entrarRonda();
+    if (S.phase === 'REVIEW') director.decir('espera', 'basta_tachar', 0.4);
   }
 
   function telonSuspenso() {
@@ -378,19 +379,24 @@
       else momento = hayPuntos ? (S.game === 'mas' ? 'comentar' : 'bien') : '';
       narrar(empate ? 'empate' : hayPuntos ? victoria : 'sin_votos', v);
     } else if (S.game === 'prefieres' || S.game === 'basta') {
-      if (S.game === 'prefieres' && hayPuntos && !x.mayoria) { final = 'empate'; momento = 'empate'; }
-      else if (hayPuntos) momento = 'comentar';
-      narrar(momento === 'empate' ? 'empate' : hayPuntos ? victoria : 'sin_puntos', v);
+      especial = 0.35;
+      if (S.game === 'prefieres' && hayPuntos) {
+        if (!x.mayoria) { final = 'empate'; momento = 'prefieres_empate'; }
+        else momento = x.acertaron.length === Object.keys(x.votos).length ? 'bien' : 'prefieres_mayoria';
+      } else if (hayPuntos) momento = x.tablero.some((f) => f.celdas.some((c) => c.mala)) ? 'basta_no_existe' : 'comentar';
+      narrar(final === 'empate' ? 'empate' : hayPuntos ? victoria : 'sin_puntos', v);
     } else if (S.game === 'mimica' || S.game === 'prohibida') {
       const n = x.palabras.length;
       final = n ? 'gana' : 'pierde';
-      momento = n >= 5 ? 'bien' : n ? '' : 'nadie';
+      momento = x.faltas ? 'la_dijo' : n >= 5 ? 'bien' : n ? '' : 'nadie';
+      if (x.faltas) especial = 0.5;
       narrar(`${S.game}_fin`, Object.assign(v, { total: `${n} ${n === 1 ? 'palabra' : 'palabras'}` }));
     } else {
       // En "¿Me conoces?" quien es el tema no adivina.
       if (hayPuntos && x.acertaron.length === S.r.jugadores.length - (S.game === 'conoces' ? 1 : 0)) momento = 'bien';
       narrar(hayPuntos ? victoria : ['trivia', 'emojis', 'adivinanza'].includes(S.game) ? 'trivia_fail' : 'sin_puntos', v);
     }
+    if (S.equipos && momento === 'bien') momento = 'equipo_bien';
     const espera = director.remate(final);
     if (dijo && anuncio === 'ganador') audio.playVoiceSequence([jugador(x.ganadores[0]).audio]);
     await esperar(espera);
@@ -415,7 +421,7 @@
     telonSuspenso();
     audio.apurar(false);
     audio.cortarMusica(true);
-    await director.voz('podio_final');
+    await director.voz(equipos ? 'equipo_gana' : 'podio_final');
     if (!vigente()) return;
     await esperar(director.suspenso('podio', true));
     if (!vigente()) return;
@@ -541,7 +547,7 @@
     if (antes && mostrado) {
       const entro = S.players.some((p) => p.joined && !antes.players.some((q) => q.id === p.id && q.joined));
       const respondio = S.r && antes.r && clave(S) === clave(antes) && S.r.respondieron.length > antes.r.respondieron.length;
-      if (S.r && S.r.basta && antes.r && !antes.r.basta && S.phase === 'WRITING') { audio.sfx('silbato'); narrar('basta_grito', vars(S.r)); }
+      if (S.r && S.r.basta && antes.r && !antes.r.basta && S.phase === 'WRITING') { audio.sfx('silbato'); narrar('basta_grito', vars(S.r)); director.decir('espera', 'basta_grito', 0.7); }
       if (entro && S.phase === 'LOBBY') audio.sfx('entra');
       // El tono sube conforme se completa la mesa.
       else if (respondio) audio.sfx('respuesta', { tono: 0.9 + 0.35 * (S.r.respondieron.length / Math.max(1, S.r.esperados.length)) });

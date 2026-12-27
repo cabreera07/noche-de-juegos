@@ -22,7 +22,6 @@
     intro_mimica_corta: 'Hora de Mímica.',
     intro_trivia: 'Preguntas normales, nada imposible... en teoría.',
     intro_trivia_corta: 'Cultura general.',
-    // Aún sin grabar: mientras no exista el MP3, el juego se presenta sin voz.
     intro_conoces: 'Hoy vamos a ver quién pone atención... y quién solo dice que sí con la cabeza.',
     intro_conoces_corta: '¿Qué tanto me conoces?',
     intro_ojo: 'Nadie sabe la respuesta. Se trata de equivocarse menos que los demás.',
@@ -39,6 +38,14 @@
     intro_prohibida_corta: 'Palabra Prohibida.',
     intro_basta: 'Una letra, cinco categorías. El primero que termine, que grite.',
     intro_basta_corta: '¡Basta!',
+    basta_grito: '¡Basta! Suelten todo. Bueno, terminen la palabra.',
+    basta_tachar: 'Hora de tachar. Con justicia, no con rencor.',
+    basta_no_existe: 'Esa palabra no existe. Y lo saben.',
+    la_dijo: '¡La dijo! Todos lo escuchamos.',
+    prefieres_mayoria: 'La mayoría ha hablado. Los demás son raros.',
+    prefieres_empate: 'Mitad y mitad. Esta mesa está dividida.',
+    equipo_gana: 'Y el equipo ganador de la noche es...',
+    equipo_bien: 'Buen trabajo en equipo. Bueno, de algunos.',
     falta_uno: 'Solo falta una persona. No lo piensen tanto, voten ya.',
     voten_ya: 'No lo piensen tanto, voten ya.',
     diez_segundos: 'Quedan diez segundos.',
@@ -87,7 +94,14 @@
     bien: ['estuvo_bueno', 'ronda_perfecta'],
     comentar: ['muy_interesante', 'interesante'],
     nadie: ['nadie_acerto_corto', 'que_nivel', 'nadie_acerto'],
-    cambio_lider: ['cambio_lider']
+    cambio_lider: ['cambio_lider'],
+    basta_grito: ['basta_grito'],
+    basta_tachar: ['basta_tachar'],
+    basta_no_existe: ['basta_no_existe'],
+    la_dijo: ['la_dijo'],
+    prefieres_mayoria: ['prefieres_mayoria'],
+    prefieres_empate: ['prefieres_empate'],
+    equipo_bien: ['equipo_bien', 'estuvo_bueno']
   };
 
   // Remates del resultado: cada uno con lo que tarda en dejar espacio a la voz.
