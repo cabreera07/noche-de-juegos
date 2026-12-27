@@ -40,6 +40,35 @@
       return ids.length ? `<div class="premios">${ids.map((id) => ficha(id, ` <em>+${puntos[id]}</em>`)).join('')}</div>` : '';
     }
 
+    // ── Equipos ──
+    const equipoDe = (id) => (S.equipos && S.equipos.de[id] !== undefined ? S.equipos.de[id] : -1);
+    const colorEquipo = (i) => `var(--e${i})`;
+    const chapa = (i, extra = '') => `<span class="chapa" style="--e:${colorEquipo(i)}">${esc(S.equipos.lista[i].icono)} ${esc(S.equipos.lista[i].nombre)}${extra}</span>`;
+    /** Lista de equipos con su gente. Quien tiene el control puede mover personas y cambiar nombres. */
+    function listaEquipos(editable) {
+      if (!S.equipos) return '';
+      return `<div class="equipos">${S.equipos.lista.map((q, i) => {
+        const suyos = S.players.filter((p) => p.joined && equipoDe(p.id) === i);
+        return `<section class="equipo" style="--e:${colorEquipo(i)}"><h3>${esc(q.icono)} ${esc(q.nombre)}${q.puntos ? ` <small>${q.puntos}</small>` : ''}${editable ? `<button class="btn-texto" data-mando="nombreEquipo" data-i="${i}" aria-label="Cambiar el nombre de ${esc(q.nombre)}">✏️</button>` : ''}</h3>
+          <div>${suyos.map((p) => (editable ? `<button class="ficha" data-mando="moverEquipo" data-target="${esc(p.id)}" aria-label="Pasar a ${esc(p.nombre)} al otro equipo" style="--c:${color(p.id)}"><b>${esc(p.avatar)}</b>${esc(p.nombre)}</button>` : ficha(p.id))).join('') || '<p class="nota">Vacío</p>'}</div></section>`;
+      }).join('')}</div>`;
+    }
+    /** Lo que sumó cada equipo en la ronda. */
+    function sumaEquipos() {
+      const x = S.phase === 'REVEAL' && S.r && S.r.res;
+      return x && x.equipos && S.equipos ? `<p class="suma-equipos">${x.equipos.map((n, i) => chapa(i, ` <em>+${n}</em>`)).join('')}</p>` : '';
+    }
+
+    /** Respuestas de Basta por categoría. "propia" dibuja cada celda a su manera (el celular las hace botones). */
+    function tablero(filas, propia) {
+      const por = S.plan && S.plan.doble ? 2 : 1;
+      return `<div class="tablero">${filas.map((f, i) => `<section><h3>${esc(f.cat)}</h3><div>${f.celdas.map((x) => {
+        const clase = `celda ${x.mala ? 'mala' : x.puntos === 50 ? 'unica' : ''}`;
+        const cuerpo = `<b title="${esc(jugador(x.id).nombre)}">${esc(jugador(x.id).avatar)}</b><span>${esc(x.texto)}</span>${x.puntos ? `<em>+${x.puntos * por}</em>` : ''}`;
+        return (propia && propia(x, i, clase, cuerpo)) || `<span class="${clase}" style="--c:${color(x.id)}">${cuerpo}</span>`;
+      }).join('') || '<small>Nadie puso nada</small>'}</div></section>`).join('')}</div>`;
+    }
+
     /** Orden para hablar; la pista de cada bot aparece cuando le toca. */
     function turnos(r) {
       return `<ol class="turnos">${r.orden.map((id) => `<li style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b><span>${esc(jugador(id).nombre)}</span>
@@ -94,17 +123,38 @@
             ${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos ? `${x.votos} ${x.votos === 1 ? 'voto' : 'votos'}` : ''}</strong></footer></div>`).join('')
             || '<p class="pista">Nadie eligió carta a tiempo.</p>'}</div>`;
       },
-      mimica(r) {
+      actuado(r) {
         const a = jugador(r.actor);
+        const mimica = S.game === 'mimica';
         const cara = `<div class="cara-grande" style="--c:${color(r.actor)}">${esc(a.avatar)}</div>`;
-        if (S.phase === 'READY') return `${cabecera()}${cara}<h2 class="frase">Actúa ${esc(a.nombre)}</h2>
+        const reglas = `${r.porEquipo ? `<p class="pista">Solo adivina ${chapa(equipoDe(r.actor))}</p>` : ''}${r.jueces && r.jueces.length ? `<p class="pista">👮 ${r.porEquipo ? 'El equipo contrario vigila' : `${esc(nombres(r.jueces))} vigila`} que no diga las prohibidas.</p>` : ''}`;
+        if (S.phase === 'READY') return `${cabecera()}${cara}<h2 class="frase">${mimica ? 'Actúa' : 'Describe'} ${esc(a.nombre)}</h2>${reglas}
           <p class="pista">El turno empieza cuando toque «¡Estoy listo!» en su celular.</p>
-          <div class="elegir"><span>Cambiar actor</span>${r.jugadores.filter((id) => id !== r.actor).map((id) => `<button class="ficha" data-actor="${esc(id)}" style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b>${esc(jugador(id).nombre)}</button>`).join('')}</div>`;
-        if (S.phase === 'ACTING') return `${cabecera()}<h2 class="frase frase-chica">${esc(a.avatar)} ${esc(a.nombre)} está actuando</h2>
-          <div class="conteo"><strong data-vivo="aciertos">${r.aciertos}</strong><span>aciertos</span></div>${reloj()}`;
+          <div class="elegir"><span>Cambiar persona</span>${r.jugadores.filter((id) => id !== r.actor).map((id) => `<button class="ficha" data-actor="${esc(id)}" style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b>${esc(jugador(id).nombre)}</button>`).join('')}</div>`;
+        if (S.phase === 'ACTING') return `${cabecera()}<h2 class="frase frase-chica">${esc(a.avatar)} ${esc(a.nombre)} está ${mimica ? 'actuando' : 'describiendo'}</h2>
+          <div class="conteo"><strong data-vivo="aciertos">${r.aciertos}</strong><span>aciertos</span></div>${reglas}${reloj()}`;
         const n = r.res.palabras.length;
         return `${cabecera()}${cara}<h2 class="frase">${esc(a.nombre)}: ${n} ${n === 1 ? 'palabra' : 'palabras'}</h2>
-          ${n ? `<div class="premios">${r.res.palabras.map((w) => `<span class="ficha">${esc(w)}</span>`).join('')}</div>` : '<p class="pista">Ni una. Valió la intención.</p>'}${premios(r.res.puntos)}`;
+          ${n ? `<div class="premios">${r.res.palabras.map((w) => `<span class="ficha">${esc(w)}</span>`).join('')}</div>` : '<p class="pista">Ni una. Valió la intención.</p>'}
+          ${r.res.faltas ? `<p class="pista">🚫 ${r.res.faltas === 1 ? 'Dijo 1 prohibida' : `Dijo ${r.res.faltas} prohibidas`}: 50 puntos menos por cada una.</p>` : ''}${premios(r.res.puntos)}`;
+      },
+      prefieres(r) {
+        const fin = S.phase === 'REVEAL';
+        const total = fin ? r.res.conteo.A + r.res.conteo.B : 0;
+        const lado = (l) => {
+          const caras = fin ? Object.keys(r.res.votos).filter((id) => r.res.votos[id] === l).map((id) => `<b title="${esc(jugador(id).nombre)}">${esc(jugador(id).avatar)}</b>`).join('') : '';
+          return `<div class="lado op-${l} ${fin && total ? (r.res.mayoria && r.res.mayoria !== l ? 'apagada' : 'gana-lado') : ''}"><span>${esc(r.opciones[l])}</span>${fin && total ? `<strong>${Math.round((r.res.conteo[l] / total) * 100)}%</strong><i>${caras}</i>` : ''}</div>`;
+        };
+        return `${cabecera(r)}<h2 class="frase frase-chica">¿Qué prefieres?</h2><div class="lados">${lado('A')}<em>o</em>${lado('B')}</div>
+          ${!fin ? `<p class="pista">Elijan lo que de verdad prefieran. Suma quien quede con la mayoría.</p>${reloj()}`
+            : !total ? '<p class="pista">Nadie eligió.</p>' : `${r.res.mayoria ? '' : '<p class="pista">Empate: 50 puntos para cada quien.</p>'}${premios(r.res.puntos)}`}`;
+      },
+      basta(r) {
+        const letra = `<strong class="letra">${esc(r.letra)}</strong>`;
+        if (S.phase === 'WRITING') return `${cabecera()}${letra}<div class="premios">${r.cats.map((x) => `<span class="ficha">${esc(x)}</span>`).join('')}</div>
+          <p class="pista">${r.basta ? `✋ <b>¡${esc(jugador(r.basta).nombre)} gritó BASTA!</b> Terminen lo que estén escribiendo.` : 'Escriban en su celular una palabra por categoría. Quien complete todas grita ¡BASTA!'}</p>${reloj()}`;
+        if (S.phase === 'REVIEW') return `${cabecera()}<h2 class="frase frase-chica">Con ${esc(r.letra)}: ¿todo se vale?</h2>${tablero(r.tablero)}<p class="pista">Tachen en su celular lo que no valga. Se anula si la mayoría está de acuerdo.</p>${reloj()}`;
+        return `${cabecera()}<h2 class="frase frase-chica">Con la letra ${esc(r.res.letra)}</h2>${tablero(r.res.tablero)}${premios(r.res.puntos) || '<p class="pista">Hojas en blanco. Ronda sin puntos.</p>'}`;
       },
       trivia(r) {
         const fin = S.phase === 'REVEAL';
@@ -154,25 +204,31 @@
 
     function escenaPodio() {
       const o = orden();
-      if (!o.length || !o[0].puntos) return '<h2 class="frase">Todavía no hay puntos</h2><p class="pista">Jueguen al menos una ronda y vuelvan por su corona.</p>';
+      // Con equipos, el podio es de los equipos y la tabla muestra a cada persona.
+      const suben = S.equipos ? S.equipos.lista.map((q, i) => ({ nombre: q.nombre, avatar: q.icono, puntos: q.puntos, c: colorEquipo(i) })).sort((a, b) => b.puntos - a.puntos)
+        : o.map((p) => ({ nombre: p.nombre, avatar: p.avatar, puntos: p.puntos, c: color(p.id) }));
+      if (!suben.length || !suben[0].puntos) return '<h2 class="frase">Todavía no hay puntos</h2><p class="pista">Jueguen al menos una ronda y vuelvan por su corona.</p>';
       // Con empate se comparte el lugar.
-      const lugar = (p) => o.filter((x) => x.puntos > p.puntos).length;
-      const tres = o.slice(0, 3);
+      const lugar = (p, lista) => lista.filter((x) => x.puntos > p.puntos).length;
+      const tres = suben.slice(0, 3);
       // Con mesa grande, la tabla sigue desde el cuarto: los tres primeros ya están en el podio.
-      const tabla = o.length > 6 ? o.slice(3) : o;
+      const tabla = o.length > 6 && !S.equipos ? o.slice(3) : o;
       return `<div class="podio-escena"><div class="podio">${[1, 0, 2].filter((i) => tres[i]).map((i) => {
         const p = tres[i];
-        return `<div class="escalon e${lugar(p)}" style="--c:${color(p.id)}"><span class="cara-grande">${esc(p.avatar)}</span>
-          <b>${esc(p.nombre)}</b><div class="bloque"><i>${MEDALLAS[lugar(p)]}</i><strong>${p.puntos}</strong></div></div>`;
+        const n = lugar(p, suben);
+        return `<div class="escalon e${n}" style="--c:${p.c}"><span class="cara-grande">${esc(p.avatar)}</span>
+          <b>${esc(p.nombre)}</b><div class="bloque"><i>${MEDALLAS[n]}</i><strong>${p.puntos}</strong></div></div>`;
       }).join('')}</div>
         <div class="podio-lado">
-          <ol class="tabla">${tabla.map((p) => `<li style="--c:${color(p.id)}"><span>${lugar(p) + 1}.º</span><b>${esc(p.avatar)} ${esc(p.nombre)}</b><strong>${p.puntos}</strong></li>`).join('')}</ol>
+          <ol class="tabla">${tabla.map((p) => `<li style="--c:${color(p.id)}"><span>${S.equipos ? (equipoDe(p.id) < 0 ? '' : esc(S.equipos.lista[equipoDe(p.id)].icono)) : `${lugar(p, o) + 1}.º`}</span><b>${esc(p.avatar)} ${esc(p.nombre)}</b><strong>${p.puntos}</strong></li>`).join('')}</ol>
           <div class="titulos">${(S.podio ? S.podio.titulos : []).map((t) => `<div class="titulo"><strong>${esc(t.titulo)}</strong><span>${esc(nombres(t.ids))}</span><small>${esc(t.detalle)}</small></div>`).join('')}</div>
         </div></div>`;
     }
 
     ESCENAS.emojis = ESCENAS.carrera;
     ESCENAS.adivinanza = ESCENAS.carrera;
+    ESCENAS.mimica = ESCENAS.actuado;
+    ESCENAS.prohibida = ESCENAS.actuado;
 
     /** La ayuda crece durante la ronda: se cambia aparte para no redibujar ni cortar lo que alguien escribe. */
     function ponerAyuda(raiz) {
@@ -193,6 +249,6 @@
       }
     }
 
-    return { usar(estado) { S = estado; }, jugador, color, nombres, orden, ficha, turnos, lectura, ESCENAS, escenaPodio, ponerAyuda, flotar };
+    return { usar(estado) { S = estado; }, jugador, color, nombres, orden, ficha, turnos, lectura, equipoDe, colorEquipo, chapa, listaEquipos, sumaEquipos, tablero, ESCENAS, escenaPodio, ponerAyuda, flotar };
   };
 })();

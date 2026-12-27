@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, personas, alcanza, juegoAlAzar, $, esc, toast } = window.NDJ;
+  const { JUEGOS, PAQUETES, pedirTexto, personas, alcanza, juegoAlAzar, $, esc, toast } = window.NDJ;
   let S = null;
   let ctx = {};               // { oculto, libre, actor }: qué está viendo esta persona
   let enlace = null;          // { enviar, repintar }
@@ -30,6 +30,7 @@
     if (S.phase === 'ROLES') return 'Pasar a votación';
     if (S.phase === 'READY') return 'Empezar sin esperar';
     if (S.phase === 'ACTING') return 'Terminar turno';
+    if (S.phase === 'WRITING' && S.game === 'basta') return `Cerrar hojas${n ? ` (${cuantos})` : ''}`;
     if (S.phase === 'PICKING' || S.phase === 'WRITING') return n ? `Votar ya (${cuantos})` : 'Pasar a votación';
     return n ? `Revelar ya (${cuantos})` : 'Revelar';
   }
@@ -65,13 +66,19 @@
 
   const delMix = (n) => Object.keys(JUEGOS).filter((k) => alcanza(k, n) && !fuera.includes(k));
 
+  const opciones = (cmd, dato, lista, actual) => lista.map(([v, texto]) => `<button data-mando="${cmd}" data-${dato}="${v}" aria-pressed="${v === actual}" ${ocupado ? 'disabled' : ''}>${texto}</button>`).join('');
+
   /** Lista de juegos en el celular de quien tiene el control. */
-  function lobby(estado) {
+  function lobby(estado, equipos) {
+    const eq = estado.equipos;
     const n = personas(estado.players);
     const enMix = delMix(n).length;
     return `<div class="elige"><h2>Elige un juego</h2>
       <p class="nota">${n === 1 ? 'Solo estás tú.' : `Hay ${n} personas.`}${n < 3 ? ' Los bots completan la mesa.' : ''}</p>
       <div class="rondas" role="group" aria-label="Rondas por juego"><span>Rondas por juego</span>${[1, 2, 3, 5].map((x) => `<button data-mando="rondas" data-n="${x}" aria-pressed="${x === rondas}">${x}</button>`).join('')}</div>
+      <div class="ajuste" role="group" aria-label="Paquete de preguntas"><p>¿Quiénes juegan?</p><div class="chips">${opciones('paquete', 'paquete', Object.entries(PAQUETES), estado.paquete || '')}</div></div>
+      <div class="rondas" role="group" aria-label="Equipos"><span>Equipos</span>${opciones('equipos', 'n', [[0, 'No'], [2, '2'], [3, '3'], [4, '4']], eq ? eq.lista.length : 0)}</div>
+      ${eq ? `${equipos}<p class="nota">Toca a alguien para cambiarlo de equipo. Cada equipo suma el promedio de su gente.</p>${boton('revolver', '🔀 Revolver equipos')}` : ''}
       <button class="juego mix" data-mando="mix" ${n && enMix > 1 && !ocupado ? '' : 'disabled'}><span>🎉</span><div><strong>Mix de juegos</strong><small>${ocupado === 'mix' ? 'Preparando la ronda' : enMix < 2 ? 'Elige al menos 2 juegos' : `${enMix * rondas} rondas alternando ${enMix} juegos, la última vale doble`}</small></div></button>
       <div class="en-mix" role="group" aria-label="Juegos del mix"><p class="nota">Toca para quitar o poner juegos en el mix:</p>${Object.keys(JUEGOS).map((k) => `<button data-mando="enmix" data-juego="${k}" aria-pressed="${!fuera.includes(k) && alcanza(k, n)}" aria-label="${esc(JUEGOS[k].corto)}" title="${esc(JUEGOS[k].corto)}" ${alcanza(k, n) ? '' : 'disabled'}>${JUEGOS[k].icono}</button>`).join('')}</div>
       <p class="nota">O juega uno solo:</p>
@@ -166,6 +173,11 @@
       enlace.repintar();
       return;
     }
+    if (cmd === 'nombreEquipo') {
+      const i = Number(b.dataset.i);
+      pedirTexto('Nombre del equipo', S.equipos.lista[i].nombre, 14).then((texto) => { if (texto) mandar(cmd, { action: 'mando', cmd, i, texto }); });
+      return;
+    }
     if (cmd === 'tomar') { mandar(cmd, { action: 'tomarControl' }); return; }
 
     const jugando = !['LOBBY', 'PODIUM', 'REVEAL'].includes(S.phase);
@@ -191,6 +203,9 @@
       mandar(cmd, orden(cmd, { que, valor: que === 'volumen' ? s.volumen + Number(b.dataset.paso) : !s[que] }));
     } else if (cmd === 'quitarbot') mandar(cmd, orden('bot', { quitar: true }));
     else if (cmd === 'bot') mandar(cmd, orden(cmd));
+    else if (cmd === 'paquete') mandar(cmd, orden(cmd, { valor: b.dataset.paquete }));
+    else if (cmd === 'equipos') mandar(cmd, orden(cmd, { n: Number(b.dataset.n) }));
+    else if (cmd === 'moverEquipo') mandar(cmd, orden(cmd, { target: b.dataset.target }));
     else if (cmd === 'pausa') mandar(cmd, orden(cmd, { valor: !S.plan.pausa }));
     else if (cmd === 'toggle') mandar(cmd, orden(cmd, { target: b.dataset.target }));
     else if (cmd === 'ceder') mandar(cmd, orden(cmd, { target: b.dataset.target }), true);

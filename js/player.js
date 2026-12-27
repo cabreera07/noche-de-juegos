@@ -2,13 +2,13 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, $, $$, esc, completar, toast, ahora, api, mando, cuentaMix, finLectura, numero, versos, sala, perderMesa } = window.NDJ;
+  const { JUEGOS, PAQUETES, $, $$, esc, completar, toast, ahora, api, mando, cuentaMix, finLectura, numero, versos, sala, perderMesa } = window.NDJ;
   const CLAVE = 'ndj_jugador';
   // Deja que la pantalla principal revele primero; sin ella basta un momento de suspenso.
   const retrasoPodio = () => (S.pantalla ? 13500 : 2500);
   const retrasoResultado = () => (S.pantalla ? 6500 : 1800);
   const escenas = window.NDJ.crearEscenas();
-  const { jugador, color, ficha, turnos, lectura } = escenas;
+  const { jugador, color, ficha, turnos, lectura, equipoDe, chapa, listaEquipos, sumaEquipos, tablero } = escenas;
   const reaccionesVistas = new Set();
 
   let yo = leerGuardado();
@@ -16,7 +16,10 @@
   let sync = null;
   let firma = '';
   let envio = null;             // { k, valor } respuesta enviada y aún sin confirmar
-  let palabra = { rid: 0, idx: 0, hechas: 0 };
+  let palabra = { rid: 0, idx: 0, hechas: 0, faltas: 0 };
+  let cantada = -1;             // última palabra que esta persona marcó como prohibida
+  let hoja = { k: '', v: [], intentos: 0 }; // lo que va escribiendo en Basta
+  let tachadas = { k: '', ids: new Set() };
   let colaPalabras = Promise.resolve();
   let podioEn = 0;
   let reveladoEn = { k: '', en: 0 };
@@ -115,14 +118,14 @@
   }
 
   // ── Envíos ──
-  async function responder(valor) {
+  async function responder(valor, extra = {}) {
     const k = clave();
     if (envio && envio.k === k) return;
     envio = { k, valor };
     if (navigator.vibrate) navigator.vibrate(30);
     pintar();
     try {
-      sync.aplicar(await api.post({ role: 'player', action: 'answer', playerId: yo.id, rid: S.rid, phase: S.phase, value: valor }));
+      sync.aplicar(await api.post(Object.assign({ role: 'player', action: 'answer', playerId: yo.id, rid: S.rid, phase: S.phase, value: valor }, extra)));
     } catch (e) {
       if (envio && envio.k === k) envio = null;
       toast(e.message);
@@ -152,7 +155,52 @@
     }
   }
 
-  function marcarPalabra(ok) {
+  /** ¿Empieza con la letra de la ronda? Igual que en el servidor: con artículo o sin él. */
+  function conLetra(texto) {
+    const primera = (t) => t.normalize('NFD').replace(/[^a-z0-9]/gi, '').charAt(0).toUpperCase();
+    return [texto, texto.replace(/^(el|la|los|las|un|una|unos|unas)\s+/i, '')].some((t) => primera(t) === S.r.letra);
+  }
+  function entregarHoja(basta) {
+    const v = S.r.cats.map((_, i) => (hoja.k === clave() && hoja.v[i]) || '');
+    if (basta && !S.r.basta) {
+      const mal = v.findIndex((t) => !conLetra(t));
+      if (mal >= 0) { toast(`Falta "${S.r.cats[mal]}" con ${S.r.letra}.`); $$('[data-hoja] input')[mal].focus(); return; }
+    }
+    if (document.activeElement) document.activeElement.blur();
+    responder(v, basta ? { basta: true } : {});
+  }
+  function prepararHoja() {
+    const f = $('#player-main [data-hoja]');
+    if (!f) return;
+    const k = clave();
+    if (hoja.k !== k) hoja = { k, v: [], intentos: 0 };
+    const campos = $$('input', f);
+    campos.forEach((x, i) => {
+      x.value = hoja.v[i] || '';
+      const marcar = () => x.classList.toggle('mal', !!x.value.trim() && !conLetra(x.value));
+      marcar();
+      x.addEventListener('input', () => { hoja.v[i] = x.value; marcar(); });
+      // "Siguiente" en el teclado pasa a la próxima categoría en vez de enviar.
+      x.addEventListener('keydown', (e) => { if (e.key === 'Enter' && campos[i + 1]) { e.preventDefault(); campos[i + 1].focus(); } });
+    });
+    f.addEventListener('submit', (e) => { e.preventDefault(); entregarHoja(true); });
+  }
+  /** Al acabarse el tiempo se manda lo que haya escrito, aunque no haya tocado nada. */
+  function entregarSola() {
+    if (S.game !== 'basta' || S.phase !== 'WRITING' || !$('[data-hoja]') || ahora() < S.r.endsAt) return;
+    if ((envio && envio.k === clave()) || hoja.intentos > 3) return;
+    hoja.intentos++;
+    entregarHoja(false);
+  }
+  function marcarFalta(idx) {
+    cantada = idx;
+    if (navigator.vibrate) navigator.vibrate(60);
+    pintar();
+    api.post({ role: 'player', action: 'word', playerId: yo.id, rid: S.rid, phase: S.phase, idx, falta: true })
+      .then((d) => sync.aplicar(d)).catch((e) => { cantada = -1; toast(e.message); });
+  }
+
+  function marcarPalabra(ok, falta) {
     const { rid, phase } = S;
     const idx = palabra.idx;
     if (!palabraActual()) return;
@@ -162,7 +210,7 @@
     pintar();
     // En fila: el servidor espera los índices en orden.
     colaPalabras = colaPalabras
-      .then(() => api.post({ role: 'player', action: 'word', playerId: yo.id, rid, phase, idx, ok }))
+      .then(() => api.post({ role: 'player', action: 'word', playerId: yo.id, rid, phase, idx, ok, falta }))
       .then((d) => sync.aplicar(d))
       .catch((e) => { toast(e.message); palabra.rid = 0; });
   }
@@ -203,20 +251,26 @@
     if (S.game === 'impostor' && r.esImpostor) nota = r.atrapado ? 'Te atraparon. ' : 'Te saliste con la tuya. ';
     // El resultado completo va también aquí: quien juega a distancia no ve la pantalla.
     return `<div class="mi-resultado ${r.gane ? 'gana' : ''}"><strong>${r.gane ? `+${r.gane}` : '🫠'}</strong><p><b>${r.gane ? (S.plan && S.plan.doble ? 'Puntos dobles para ti' : 'Puntos para ti') : 'Esta vez, nada'}</b><br>${nota}${vas}</p></div>
-      <div class="escena-movil">${escenas.ESCENAS[S.game](r)}</div>`;
+      ${sumaEquipos()}<div class="escena-movil">${escenas.ESCENAS[S.game](r)}</div>`;
   }
 
   function contenido() {
     const r = S.r;
     if (S.phase === 'LOBBY') {
       const mesa = `<div class="en-mesa" aria-label="En la mesa">${S.players.filter((p) => p.joined).map((p) => ficha(p.id)).join('')}</div>`;
-      if (S.mando) return mesa + mando.lobby(S);
+      if (S.mando) return (S.equipos ? '' : mesa) + mando.lobby(S, listaEquipos(true));
       const c = S.players.find((p) => p.id === S.control);
       return mensaje('🎉', 'Ya estás dentro', c && c.online ? `${esc(c.nombre)} elige el juego desde su celular.` : 'Alguien tiene que tomar el control para empezar.')
-        + mesa + '<button class="btn btn-borde" data-invitar>📲 Invitar a más personas</button>';
+        + (S.paquete ? `<p class="nota">Preguntas: <b>${esc(PAQUETES[S.paquete])}</b></p>` : '')
+        + (S.equipos ? `${listaEquipos()}<button class="btn btn-chico btn-borde" data-accion="miequipo">Cambiarme de equipo</button>` : mesa) + '<button class="btn btn-borde" data-invitar>📲 Invitar a más personas</button>';
     }
     if (S.phase === 'PODIUM') {
       if (Date.now() < podioEn) return mensaje('🥁', 'Y el primer lugar es para...', S.pantalla ? 'Mira la pantalla principal.' : '');
+      const mio = S.equipos ? S.equipos.lista[equipoDe(yo.id)] : null;
+      if (mio) {
+        const n = S.equipos.lista.filter((q) => q.puntos > mio.puntos).length + 1;
+        return mensaje(mio.icono, n === 1 ? `¡Ganó ${esc(mio.nombre)}!` : `${esc(mio.nombre)} quedó en ${n}.º lugar`, `Tú sumaste ${jugador(yo.id).puntos} puntos.`) + `<div class="escena-movil">${escenas.escenaPodio()}</div>`;
+      }
       const lugar = S.players.filter((p) => p.puntos > jugador(yo.id).puntos).length + 1;
       return mensaje(['🥇', '🥈', '🥉'][lugar - 1] || '🎈', `Quedaste en ${lugar}.º lugar`, `${jugador(yo.id).puntos} puntos.`) + `<div class="escena-movil">${escenas.escenaPodio()}</div>`;
     }
@@ -254,14 +308,45 @@
       return `<p class="pregunta-movil">${completar(r.pregunta)}</p><div class="mano">${r.respuestas.map((x, i) => `
         <button class="carta" data-valor="${i}" data-num ${x.mia ? 'disabled' : ''}>${esc(x.texto)}${x.mia ? '<small>Esta es la tuya</small>' : ''}</button>`).join('')}</div>`;
     }
-    if (S.game === 'mimica') {
-      if (!r.soyActor) return mensaje(esc(jugador(r.actor).avatar), S.phase === 'READY' ? `Se prepara ${esc(jugador(r.actor).nombre)}` : `Adivina lo que hace ${esc(jugador(r.actor).nombre)}`, S.phase === 'READY' ? '' : 'Grita la respuesta. A distancia, háganlo por videollamada.');
-      if (S.phase === 'READY') return `${mensaje('🙌', 'Te toca actuar', 'Sin hablar y sin hacer sonidos. Solo tú verás las palabras.')}<button class="btn btn-principal btn-enorme" data-accion="listo">¡Estoy listo!</button>`;
+    if (S.game === 'mimica' || S.game === 'prohibida') {
+      const mimica = S.game === 'mimica';
+      const quien = esc(jugador(r.actor).nombre);
+      const vetadas = (w) => (w.no ? `<ul class="vetadas" aria-label="Palabras prohibidas">${w.no.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+      if (r.soyJuez && S.phase === 'ACTING') {
+        const w = r.palabras[0];
+        return `<div class="actor"><div class="actor-info"><span data-reloj></span><span>👮 Vigila a ${quien}</span></div>
+          <div class="actor-palabra"><strong>${esc(w.palabra)}</strong>${vetadas(w)}</div>
+          <button class="btn btn-peligro btn-falta" data-falta="${r.idx}" ${cantada === r.idx ? 'disabled' : ''}>🚫 ¡La dijo!</button><p class="nota">Tócalo si dice la palabra, una prohibida o parte de ellas. No des pistas.</p></div>`;
+      }
+      if (!r.soyActor) {
+        const adivino = r.adivinan.includes(yo.id);
+        if (S.phase === 'READY') return mensaje(esc(jugador(r.actor).avatar), `Se prepara ${quien}`, r.soyJuez ? 'Te toca vigilar: verás la palabra y las prohibidas.' : adivino ? 'Te toca adivinar.' : '');
+        if (!adivino) return mensaje('🤐', 'Esta vez no adivinas', `Le toca a ${chapa(equipoDe(r.actor))}`);
+        return mensaje(esc(jugador(r.actor).avatar), mimica ? `Adivina lo que hace ${quien}` : `Adivina lo que describe ${quien}`, `Grita la respuesta. A distancia, háganlo por ${mimica ? 'videollamada' : 'llamada'}.`);
+      }
+      if (S.phase === 'READY') return `${mimica ? mensaje('🙌', 'Te toca actuar', 'Sin hablar y sin hacer sonidos. Solo tú verás las palabras.') : mensaje('🗣️', 'Te toca describir', 'Haz que adivinen la palabra sin decirla, ni las prohibidas, ni partes de ellas.')}<button class="btn btn-principal btn-enorme" data-accion="listo">¡Estoy listo!</button>`;
       const w = palabraActual();
       return `<div class="actor"><div class="actor-info"><span data-reloj></span><span>${palabra.hechas} ${palabra.hechas === 1 ? 'acierto' : 'aciertos'}</span></div>
-        <div class="actor-palabra">${w ? `<small>${esc(w.categoria)}</small><strong>${esc(w.palabra)}</strong>` : '<small>Cargando la siguiente</small>'}</div>
+        <div class="actor-palabra">${w ? `${w.categoria ? `<small>${esc(w.categoria)}</small>` : ''}<strong>${esc(w.palabra)}</strong>${vetadas(w)}` : '<small>Cargando la siguiente</small>'}</div>
         <button class="btn btn-si" data-palabra="si" ${w ? '' : 'disabled'}>✅ Acertaron</button>
-        <button class="btn btn-borde" data-palabra="no" ${w ? '' : 'disabled'}>⏭️ Pasar</button></div>`;
+        <button class="btn btn-borde" data-palabra="no" ${w ? '' : 'disabled'}>⏭️ Pasar</button>${mimica || r.jueces.length ? '' : `<button class="btn-texto" data-palabra="falta" ${w ? '' : 'disabled'}>🚫 Se me salió una prohibida</button>`}</div>`;
+    }
+    if (S.game === 'prefieres') {
+      if (voto !== null) return espera(`Prefieres: ${esc(r.opciones[voto])}`);
+      return `<p class="pregunta-movil"><b>¿Qué prefieres?</b> <span class="reloj-movil" data-reloj></span></p>
+        <div class="botones-trivia botones-lados">${['A', 'B'].map((l) => `<button class="opcion op-${l}" data-valor="${l}"><span>${esc(r.opciones[l])}</span></button>`).join('<em>o</em>')}</div>`;
+    }
+    if (S.game === 'basta') {
+      if (S.phase === 'WRITING') {
+        if (r.miTexto || enviado !== null) return espera('Hoja entregada');
+        return `<form class="hoja" data-hoja novalidate><p class="hoja-letra"><strong class="letra">${esc(r.letra)}</strong><span class="reloj-movil" data-reloj></span></p><p class="aviso-basta" data-basta role="status" hidden></p>
+          ${r.cats.map((x, i) => `<label>${esc(x)}<input type="text" maxlength="${r.largo}" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="${i < r.cats.length - 1 ? 'next' : 'done'}"></label>`).join('')}
+          <button class="btn btn-principal btn-basta">✋ ¡BASTA!</button><button type="button" class="btn-texto" data-accion="entregar">Entregar así, con espacios vacíos</button></form>`;
+      }
+      if (voto !== null) return espera('Revisión enviada');
+      return `<p class="pregunta-movil"><b>Letra ${esc(r.letra)}.</b> Toca lo que no valga <span class="reloj-movil" data-reloj></span></p>
+        ${tablero(r.tablero, (x, i, clase, cuerpo) => (x.id === yo.id || x.mala ? '' : `<button class="${clase}" data-tachar="${i}:${esc(x.id)}" aria-pressed="false" style="--c:${color(x.id)}">${cuerpo}</button>`))}
+        <button class="btn btn-principal" data-accion="revisado">Listo</button>`;
     }
     if (S.game === 'trivia') {
       if (voto !== null) return espera(`Marcaste ${voto}: ${esc(r.opciones[voto])}`);
@@ -333,9 +418,20 @@
       scrollTo(0, 0);
       prepararRol();
       prepararLibre();
+      prepararHoja();
+      if (tachadas.k !== clave()) tachadas = { k: clave(), ids: new Set() };
+      $$('[data-tachar]').forEach((b) => b.setAttribute('aria-pressed', String(tachadas.ids.has(b.dataset.tachar))));
       relojes();
     }
     escenas.ponerAyuda($('#player-main'));
+    // El grito de ¡BASTA! llega mientras se escribe: va aparte para no cerrar el teclado.
+    const grito = $('[data-basta]');
+    if (grito && S.r.basta && grito.hidden) {
+      grito.textContent = `✋ ¡${jugador(S.r.basta).nombre} gritó BASTA! Termina ya.`;
+      grito.hidden = false;
+      $('.btn-basta').textContent = 'Entregar mi hoja';
+      if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
+    }
     // El orden y las pistas llegan durante la ronda: van aparte para no destapar el rol ni cortar lo que se escribe.
     const caja = $('[data-turnos]');
     if (caja) { const t = turnos(S.r); if (caja.dataset.html !== t) { caja.innerHTML = t; caja.dataset.html = t; } }
@@ -343,7 +439,7 @@
     const voto = r && (r.miVoto !== null && r.miVoto !== undefined || r.miCarta !== null && r.miCarta !== undefined || r.miTexto !== null && r.miTexto !== undefined);
     // Mientras decide, su respuesta ocupa toda la pantalla; las reacciones vuelven al contestar.
     const decide = !!r && !S.yo.paused && !voto && !(envio && envio.k === clave()) && !leyendo
-      && ['VOTING', 'PICKING', 'ANSWERING', 'WRITING'].includes(S.phase) && !!$('#player-main [data-valor], #player-main [data-libre]');
+      && ['VOTING', 'PICKING', 'ANSWERING', 'WRITING', 'REVIEW'].includes(S.phase) && !!$('#player-main [data-valor], #player-main [data-libre], #player-main [data-hoja], #player-main [data-accion=revisado]');
     $('#player').classList.toggle('decidiendo', decide);
     masAbajo();
     mando.pintar(S, {
@@ -425,6 +521,7 @@
       el.textContent = `${seg} s`;
       el.classList.toggle('urgente', seg <= 10);
     });
+    entregarSola();
   }
 
   function alCambiar(nuevo) {
@@ -441,14 +538,18 @@
     // Sin pantalla principal, las reacciones de todos se ven en cada celular.
     S.reacciones.forEach((x) => { if (!reaccionesVistas.has(x.k)) { reaccionesVistas.add(x.k); if (!primera && !S.pantalla) escenas.flotar(x); } });
     if (!S.yo.joined) unirse();
+    if (S.phase !== 'ACTING') cantada = -1;
     const k = clave();
     if (S.phase === 'REVEAL' && reveladoEn.k !== k) {
       reveladoEn = { k, en: Date.now() + retrasoResultado() };
       setTimeout(pintar, retrasoResultado() + 30);
     }
     if (S.r && S.phase === 'ACTING' && S.r.soyActor) {
-      if (palabra.rid !== S.rid) palabra = { rid: S.rid, idx: S.r.idx, hechas: S.r.aciertos };
-      palabra.idx = Math.max(palabra.idx, S.r.idx);
+      if (palabra.rid !== S.rid) palabra = { rid: S.rid, idx: S.r.idx, hechas: S.r.aciertos, faltas: S.r.faltas };
+      if (S.r.faltas > palabra.faltas && S.r.jueces.length) { toast('🚫 ¡Dijiste una prohibida!'); if (navigator.vibrate) navigator.vibrate([80, 40, 80]); }
+      palabra.faltas = S.r.faltas;
+      // Lo propio va adelantado; al ponerse al día manda la cuenta del servidor.
+      if (S.r.idx >= palabra.idx) { palabra.idx = S.r.idx; palabra.hechas = S.r.aciertos; }
     }
     $('#reacciones').hidden = false;
     pintar();
@@ -456,7 +557,7 @@
 
   function alTocar(e) {
     const b = e.target.closest('button');
-    if (!b || b.disabled || b.closest('form[data-libre]')) return;
+    if (!b || b.disabled || b.closest('form[data-libre]') || b.type === 'submit' && b.closest('form[data-hoja]')) return;
     if (b.dataset.mando) { mando.tocar(b); return; }
     if (b.dataset.emoji) { reaccionar(b); return; }
     if (b.dataset.accion === 'cambiar') { mando.ocultar(); elegirPerfil(); return; }
@@ -469,7 +570,20 @@
     if (!S) return;
     if (b.dataset.valor !== undefined) responder('num' in b.dataset ? Number(b.dataset.valor) : b.dataset.valor);
     else if (b.dataset.accion === 'rendirse') responder(false);
-    else if (b.dataset.palabra) marcarPalabra(b.dataset.palabra === 'si');
+    else if (b.dataset.palabra) marcarPalabra(b.dataset.palabra === 'si', b.dataset.palabra === 'falta');
+    else if (b.dataset.falta) marcarFalta(Number(b.dataset.falta));
+    else if (b.dataset.tachar) {
+      const x = b.dataset.tachar;
+      if (!tachadas.ids.delete(x)) tachadas.ids.add(x);
+      b.setAttribute('aria-pressed', String(tachadas.ids.has(x)));
+    }
+    else if (b.dataset.accion === 'revisado') responder([...tachadas.ids]);
+    else if (b.dataset.accion === 'entregar') entregarHoja(false);
+    else if (b.dataset.accion === 'miequipo') {
+      b.disabled = true;
+      api.post({ role: 'player', action: 'equipo', playerId: yo.id, valor: equipoDe(yo.id) + 1 })
+        .then((d) => { b.disabled = false; sync.aplicar(d); }).catch((err) => { b.disabled = false; toast(err.message); });
+    }
     else if (b.dataset.accion === 'listo') {
       b.disabled = true;
       api.post({ role: 'player', action: 'ready', playerId: yo.id, rid: S.rid, phase: S.phase })

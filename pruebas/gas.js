@@ -30,7 +30,7 @@ function crearHoja() {
     datos, getRange: rango, getLastRow: ultimaFila, getLastColumn: ultimaCol,
     getDataRange: () => rango(1, 1, Math.max(1, ultimaFila()), Math.max(1, ultimaCol())),
     appendRow(f) { datos[ultimaFila()] = f.slice(); },
-    clear() { datos.length = 0; }, setFrozenRows() {}, setColumnWidth() {}
+    clear() { datos.length = 0; }, setFrozenRows() {}, setColumnWidth() {}, getMaxRows: () => 1000, insertRowsAfter() {}
   };
 }
 
@@ -83,7 +83,7 @@ function crearServidor() {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ setMimeType: () => t }) }
   };
   const dir = path.join(__dirname, '..', 'apps-script');
-  const guiones = ['Contenido.gs', 'Code.gs'].map((f) => new vm.Script(fs.readFileSync(path.join(dir, f), 'utf8'), { filename: f }));
+  const guiones = ['Code.gs', 'Contenido.gs', 'Paquetes.gs'].map((f) => new vm.Script(fs.readFileSync(path.join(dir, f), 'utf8'), { filename: f }));
   // Como en Apps Script, cada petición empieza con las variables globales limpias.
   const ejecutar = (nombre, evento) => {
     const c = vm.createContext(Object.assign({}, g));

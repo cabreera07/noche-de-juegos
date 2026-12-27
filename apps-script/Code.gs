@@ -1,7 +1,7 @@
 /**
  * NOCHE DE JUEGOS - Backend (Google Apps Script + Google Sheets)
  *
- * 1. Pega este archivo y Contenido.gs en Extensiones > Apps Script de tu hoja.
+ * 1. Pega este archivo, Contenido.gs y Paquetes.gs en Extensiones > Apps Script de tu hoja.
  * 2. Ejecuta setupSheet() una vez.
  * 3. Implementar > Nueva implementación > Aplicación web
  *    (Ejecutar como: Yo / Acceso: Cualquier persona).
@@ -23,7 +23,10 @@ const PALABRAS_POR_TURNO = 30;
 const COOLDOWN_REACCION_MS = 2000;
 const MARGEN_INICIO_MS = 1500;   // compensa lo que tarda la ronda en llegar a los celulares
 const MARGEN_CIERRE_MS = 800;    // tolera respuestas enviadas en el último instante
-const DURACION_MS = { impostor: 180000, mimica: 60000, trivia: 25000, conoces: 35000, ojo: 40000, cuento: 90000, emojis: 60000, adivinanza: 75000 };
+const DURACION_MS = { impostor: 180000, mimica: 60000, trivia: 25000, conoces: 35000, ojo: 40000, cuento: 90000, emojis: 60000, adivinanza: 75000, prefieres: 30000, prohibida: 75000, basta: 90000 };
+const REVISION_BASTA_MS = 60000;
+const CIERRE_BASTA_MS = 10000;    // lo que queda para escribir cuando alguien grita ¡BASTA!
+const MARGEN_HOJAS_MS = 8000;     // los celulares mandan solos lo escrito al acabarse el tiempo
 const MAX_MESAS = 20;
 const MESA_CADUCA_MS = 12 * 3600000;     // sin actividad
 const MESA_VACIA_CADUCA_MS = 30 * 60000; // creada y nadie entró
@@ -33,6 +36,13 @@ const NUMEROS_MESA = '23456789';
 const LARGO_PISTA = 40;
 const PUNTOS_CARRERA = [150, 125, 100, 75]; // del cuarto en adelante, 75
 const JUEGOS_CARRERA = ['emojis', 'adivinanza'];
+const JUEGOS_ACTUADOS = ['mimica', 'prohibida']; // una persona actúa o describe; los bots no participan
+const LETRAS_BASTA = 'ABCDEFGLMNOPRSTV';
+const CATEGORIAS_BASTA = 5;
+const LARGO_BASTA = 25;
+const EQUIPOS = [['Fuego', '🔥'], ['Mar', '🌊'], ['Selva', '🌿'], ['Rayo', '⚡']];
+/** Paquetes de preguntas. La clave es el valor de la columna "paquete" en minúsculas y sin tildes; vacío = general. */
+const PAQUETES = ['amigos', 'familia', 'ninos', 'trabajo', 'pareja', 'fiestas'];
 const LARGO_CUENTO = 60;
 const MAX_NUMERO = 1e12;
 const AVANCE_MIX_MS = 18000;     // suspenso (unos 8 s) más 10 s para ver el resultado
@@ -42,8 +52,9 @@ const MARCA_PARTIDA = 'PARTIDA_NUEVA';
 const VERSION_CONTENIDO = '2';
 const VERSION_LOCAS = '2';       // al cambiarla se reinstalan solo las dos pestañas de Respuestas Locas
 const PESTANAS_LOCAS = ['RespuestasLocas_Preguntas', 'RespuestasLocas_Cartas'];
-const VERSION_EXTRA = '1';       // pestañas de los juegos agregados después
-const PESTANAS_EXTRA = ['MeConoces', 'AlOjo', 'PuroCuento', 'Emojis', 'Adivinanzas'];
+const VERSION_EXTRA = '2';       // pestañas de los juegos agregados después
+const PESTANAS_EXTRA = ['MeConoces', 'AlOjo', 'PuroCuento', 'Emojis', 'Adivinanzas', 'QuePrefieres', 'PalabraProhibida', 'Basta'];
+const VERSION_PAQUETES = '1';     // al subirla se agregan a la hoja las filas de paquetes que falten
 const TIPOS_LOCAS = ['cosa', 'hacer', 'dicho'];
 const LARGO_NOMBRE = 14;
 const EN_LINEA_MS = 25000;
@@ -53,6 +64,7 @@ const BOT_ACIERTA_IMPOSTOR = 0.45;
 const BOT_ACIERTA_TRIVIA = 0.5;
 const BOT_ACIERTA_CUENTO = 0.35;
 const BOT_ACIERTA_CARRERA = 0.55;
+const BOT_LLENA_BASTA = 0.7;
 const AVATARES = ['🦊', '🐙', '🦉', '🐸', '🐼', '🦁', '🐯', '🐨', '🦄', '🐵', '🐧'];
 const BOTS = [
   ['Don Tornillo', '🤖'], ['Tía Wifi', '👾'], ['Lady Tostada', '🍞'], ['Señor Pixel', '👽'],
@@ -63,12 +75,12 @@ const BOTS = [
 const FASE_INICIAL = {
   mas: 'VOTING', impostor: 'ROLES', locas: 'PICKING', mimica: 'READY', trivia: 'ANSWERING',
   conoces: 'ANSWERING', ojo: 'ANSWERING', cuento: 'WRITING',
-  emojis: 'ANSWERING', adivinanza: 'ANSWERING'
+  emojis: 'ANSWERING', adivinanza: 'ANSWERING', prefieres: 'ANSWERING', prohibida: 'READY', basta: 'WRITING'
 };
 const NOMBRE_JUEGO = {
   mas: 'Más probable', impostor: 'El Impostor', locas: 'Respuestas Locas',
   mimica: 'Mímica', trivia: 'Trivia', conoces: '¿Qué tanto me conoces?', ojo: 'Al Ojo', cuento: 'Puro Cuento',
-  emojis: 'Emojis', adivinanza: 'Adivinanzas'
+  emojis: 'Emojis', adivinanza: 'Adivinanzas', prefieres: '¿Qué prefieres?', prohibida: 'Palabra Prohibida', basta: 'Basta'
 };
 
 /** Escrituras a Sheets que se ejecutan después de publicar el nuevo estado. */
@@ -76,6 +88,9 @@ let pendientes_ = [];
 
 /** Código de la mesa que atiende esta petición. Cada ejecución de Apps Script atiende una sola. */
 let mesa_ = '';
+
+/** Paquete de preguntas de esa mesa ('' = general). */
+let paquete_ = '';
 
 function usarMesa_(codigo) {
   const c = String(codigo || '').toUpperCase();
@@ -194,6 +209,7 @@ function cargar_() {
     PropertiesService.getScriptProperties().setProperties({ CONTENIDO: VERSION_CONTENIDO, LOCAS: VERSION_LOCAS, EXTRA: VERSION_EXTRA });
     props.LOCAS = VERSION_LOCAS;
     props.EXTRA = VERSION_EXTRA;
+    props.PAQUETES = '';
   }
   if (props.EXTRA !== VERSION_EXTRA) {
     instalar_(false, PESTANAS_EXTRA);
@@ -203,6 +219,10 @@ function cargar_() {
   if (locasNuevas) {
     instalar_(true, PESTANAS_LOCAS);
     PropertiesService.getScriptProperties().setProperty('LOCAS', VERSION_LOCAS);
+  }
+  if (props.PAQUETES !== VERSION_PAQUETES || locasNuevas) {
+    instalarPaquetes_();
+    PropertiesService.getScriptProperties().setProperty('PAQUETES', VERSION_PAQUETES);
   }
   const partes = Number(props[k_('ST_N')] || 0);
   if (!partes) {
@@ -248,7 +268,9 @@ function mutar_(fn) {
   return conCandado_(function () {
     pendientes_ = [];
     const st = cargar_();
+    paquete_ = st.paquete || '';
     if (fn(st) !== false) {
+      repartirEquipos_(st);
       st.avisoHoja = false;
       guardar_(st);
       if (pendientes_.length) {
@@ -306,7 +328,7 @@ function seguirMix_() {
 }
 
 function vencido_(st) {
-  return !!(st.r && st.r.endsAt && Date.now() > st.r.endsAt + MARGEN_CIERRE_MS);
+  return !!(st.r && st.r.endsAt && Date.now() > st.r.endsAt + (st.game === 'basta' && st.phase === 'WRITING' ? MARGEN_HOJAS_MS : MARGEN_CIERRE_MS));
 }
 
 function estadoNuevo_() {
@@ -382,10 +404,9 @@ function vistaHost_(st) {
         pub.lectura = r.lectura || null;
       }
     }
-    if (st.game === 'mimica') {
-      pub.actor = r.actor;
-      pub.aciertos = r.aciertos.length;
-    }
+    if (esActuado_(st.game)) Object.assign(pub, vistaActuado_(st));
+    if (st.game === 'prefieres') pub.opciones = r.opciones;
+    if (st.game === 'basta') Object.assign(pub, vistaBasta_(st));
     if (st.game === 'trivia') {
       pub.categoria = r.categoria;
       pub.pregunta = r.pregunta;
@@ -419,10 +440,57 @@ function vistaHost_(st) {
       };
     }),
     control: control ? control.id : null, sonido: sonido_(st), plan: vistaPlan_(st),
+    equipos: st.equipos || null, paquete: st.paquete || '',
     r: pub, podio: st.phase === 'PODIUM' ? st.podio : null,
     reacciones: vistos.REAC ? JSON.parse(vistos.REAC) : [],
     avisoHoja: !!st.avisoHoja
   };
+}
+
+function esActuado_(juego) {
+  return JUEGOS_ACTUADOS.indexOf(juego) >= 0;
+}
+
+function equipoDe_(st, id) {
+  return st.equipos && st.equipos.de[id] !== undefined ? st.equipos.de[id] : -1;
+}
+
+/** Compañeros de equipo de quien actúa, o vacío si no hay equipos o está solo en el suyo. */
+function companeros_(st) {
+  const r = st.r;
+  const mio = equipoDe_(st, r.actor);
+  return mio < 0 ? [] : r.jugadores.filter(function (id) { return id !== r.actor && equipoDe_(st, id) === mio; });
+}
+
+/** Quiénes vigilan en Palabra Prohibida: el equipo contrario o, sin equipos, una persona. */
+function jueces_(st) {
+  const r = st.r;
+  if (st.game !== 'prohibida') return [];
+  const mios = companeros_(st);
+  if (mios.length) return r.jugadores.filter(function (id) { return id !== r.actor && mios.indexOf(id) < 0; });
+  return r.jugadores.length < 3 ? [] : [r.jugadores[(r.jugadores.indexOf(r.actor) + 1) % r.jugadores.length]];
+}
+
+function aciertos_(r) {
+  return r.marcas.filter(function (m) { return m === 'si'; }).length;
+}
+
+/** Mímica y Palabra Prohibida: lo que puede ver cualquiera (nunca las palabras). */
+function vistaActuado_(st) {
+  const r = st.r;
+  const jueces = jueces_(st);
+  const mios = companeros_(st);
+  return {
+    actor: r.actor, aciertos: aciertos_(r), jueces: jueces, porEquipo: mios.length > 0,
+    adivinan: mios.length ? mios : r.jugadores.filter(function (id) { return id !== r.actor && jueces.indexOf(id) < 0; })
+  };
+}
+
+function vistaBasta_(st) {
+  const r = st.r;
+  const pub = { letra: r.letra, cats: r.cats, basta: r.basta || null };
+  if (st.phase === 'REVIEW') pub.tablero = r.tablero;
+  return pub;
 }
 
 /** Pistas de El Impostor que ya se pueden leer: las escritas por personas y las de bots que ya hablaron. */
@@ -469,6 +537,7 @@ function vistaJugador_(st, id) {
       };
     }),
     control: control ? control.id : null, plan: vistaPlan_(st),
+    equipos: st.equipos || null, paquete: st.paquete || '',
     // Sin una pantalla principal abierta, los celulares marcan su propio ritmo.
     pantalla: Date.now() - Number(vistos.PANTALLA || 0) < EN_LINEA_MS,
     reacciones: vistos.REAC ? JSON.parse(vistos.REAC) : [],
@@ -525,18 +594,29 @@ function vistaJugador_(st, id) {
       pub.miVoto = valor_(r.votos, id);
     }
   }
-  if (st.game === 'mimica') {
-    pub.actor = r.actor;
+  if (esActuado_(st.game)) {
+    Object.assign(pub, vistaActuado_(st));
     pub.soyActor = r.actor === id;
-    pub.aciertos = r.aciertos.length;
-    if (pub.soyActor && st.phase === 'ACTING') {
+    pub.soyJuez = pub.jueces.indexOf(id) >= 0;
+    if ((pub.soyActor || pub.soyJuez) && st.phase === 'ACTING') {
+      pub.faltas = r.marcas.filter(function (m) { return m === 'falta'; }).length;
       // Se adelantan las siguientes palabras para que el cambio sea instantáneo en el celular.
       pub.idx = r.idx;
       pub.palabras = [0, 1, 2, 3].map(function (n) {
         const w = r.palabras[(r.idx + n) % r.palabras.length];
-        return { categoria: w.categoria, palabra: w.palabra };
+        return { categoria: w.categoria, palabra: w.palabra, no: w.no };
       });
     }
+  }
+  if (st.game === 'prefieres') {
+    pub.opciones = r.opciones;
+    pub.miVoto = valor_(r.votos, id);
+  }
+  if (st.game === 'basta') {
+    Object.assign(pub, vistaBasta_(st));
+    pub.largo = LARGO_BASTA;
+    if (st.phase === 'WRITING') pub.miTexto = r.hojas[id] ? true : null;
+    if (st.phase === 'REVIEW') pub.miVoto = valor_(r.votos, id);
   }
   if (st.game === 'trivia') {
     pub.categoria = r.categoria;
@@ -633,6 +713,38 @@ function accionHost_(st, b) {
       }
       iniciarRonda_(st);
       return;
+    case 'paquete':
+      if (st.phase !== 'LOBBY' || (b.valor && PAQUETES.indexOf(b.valor) < 0)) return false;
+      st.paquete = b.valor || '';
+      return;
+    case 'equipos': {
+      if (st.phase !== 'LOBBY') return false;
+      const n = Math.min(EQUIPOS.length, Math.round(Number(b.n)) || 0);
+      st.equipos = n < 2 ? null : {
+        lista: EQUIPOS.slice(0, n).map(function (e, i) {
+          const antes = st.equipos && st.equipos.lista[i];
+          return { nombre: antes ? antes.nombre : e[0], icono: e[1], puntos: 0 };
+        }),
+        de: {}
+      };
+      st.turnoEq = {};
+      return;
+    }
+    case 'revolver':
+      if (st.phase !== 'LOBBY' || !st.equipos) return false;
+      st.equipos.de = {};
+      return;
+    case 'moverEquipo':
+      return cambiarEquipo_(st, b.target, equipoDe_(st, b.target) + 1);
+    case 'nombreEquipo': {
+      const e = st.equipos && st.equipos.lista[b.i];
+      if (!e) return false;
+      const nombre = limpiarTexto_(b.texto, LARGO_NOMBRE);
+      if (!claveNombre_(nombre)) throw aviso_('Escribe un nombre para el equipo.');
+      if (st.equipos.lista.some(function (x) { return x !== e && claveNombre_(x.nombre) === claveNombre_(nombre); })) throw aviso_('Ya hay un equipo con ese nombre.');
+      e.nombre = nombre;
+      return;
+    }
     case 'pausa':
       if (!vigente || st.phase !== 'REVEAL' || !st.plan || !st.plan.mix) return false;
       st.r.pausa = !!b.valor;
@@ -640,6 +752,11 @@ function accionHost_(st, b) {
       return;
     case 'advance':
       if (!vigente || !st.r || st.phase === 'REVEAL') return false;
+      if (st.game === 'basta' && st.phase === 'WRITING' && st.r.endsAt > Date.now() + CIERRE_BASTA_MS) {
+        // Unos segundos para que los celulares manden lo que ya estaba escrito.
+        apurarBasta_(st.r);
+        return;
+      }
       avanzar_(st, 'manual');
       return;
     case 'setActor':
@@ -684,6 +801,7 @@ function accionHost_(st, b) {
       podar_(st);
       st.players = st.players.filter(function (p) { return !p.bot; });
       st.players.forEach(function (p) { p.puntos = 0; });
+      if (st.equipos) st.equipos.lista.forEach(function (e) { e.puntos = 0; });
       st.cartasUsadas = [];
       st.game = null; st.phase = 'LOBBY'; st.r = null; st.podio = null; st.plan = null;
       st.ronda = 0; st.rid++; st.ultimoActor = null; st.paused = [];
@@ -698,6 +816,31 @@ function accionHost_(st, b) {
   }
 }
 
+/** Solo entre partidas: a media ronda cambiaría quién adivina y a quién le tocan los puntos. */
+function cambiarEquipo_(st, id, a) {
+  if (st.phase !== 'LOBBY' || equipoDe_(st, id) < 0 || !Number.isInteger(a) || a < 0) return false;
+  st.equipos.de[id] = a % st.equipos.lista.length;
+}
+
+/** Quien no tenga equipo entra al que tenga menos gente. */
+function repartirEquipos_(st) {
+  const eq = st.equipos;
+  if (!eq) return;
+  Object.keys(eq.de).forEach(function (id) {
+    if (!st.players.some(function (p) { return p.id === id; })) delete eq.de[id];
+  });
+  const cuantos = eq.lista.map(function (_, i) {
+    return st.joined.filter(function (id) { return eq.de[id] === i; }).length;
+  });
+  const sin = st.players.filter(function (p) { return st.joined.indexOf(p.id) >= 0 && eq.de[p.id] === undefined; });
+  // Primero las personas, para que los bots no dejen a todas juntas.
+  mezclar_(sin.filter(function (p) { return !p.bot; })).concat(sin.filter(function (p) { return p.bot; })).forEach(function (p) {
+    const i = cuantos.indexOf(Math.min.apply(null, cuantos));
+    eq.de[p.id] = i;
+    cuantos[i]++;
+  });
+}
+
 function accionJugador_(st, b, llegada) {
   if (b.action === 'register') { registrar_(st, b); return; }
   const id = b.playerId;
@@ -710,6 +853,7 @@ function accionJugador_(st, b, llegada) {
     darControlSiFalta_(st, id);
     return;
   }
+  if (b.action === 'equipo') return cambiarEquipo_(st, id, b.valor);
   if (b.action === 'tomarControl') {
     const dueno = controlDe_(st);
     if (dueno && dueno.id === id) return false;
@@ -738,9 +882,14 @@ function accionJugador_(st, b, llegada) {
   }
   if (b.action === 'word') {
     // El índice evita contar dos veces la misma palabra si el envío se repite.
-    if (st.phase !== 'ACTING' || r.actor !== id || b.idx !== r.idx) return false;
-    if (llegada > r.endsAt + MARGEN_CIERRE_MS) return false;
-    if (b.ok) r.aciertos.push(r.palabras[r.idx % r.palabras.length].palabra);
+    if (st.phase !== 'ACTING' || llegada > r.endsAt + MARGEN_CIERRE_MS) return false;
+    if (b.falta) {
+      // Quien vigila ve la palabra con un poco de retraso: también puede anular la que acaba de pasar.
+      if (st.game !== 'prohibida' || (r.actor !== id && jueces_(st).indexOf(id) < 0)) return false;
+      if (b.idx === r.idx - 1 && r.marcas[b.idx] !== 'falta') { r.marcas[b.idx] = 'falta'; return; }
+    } else if (r.actor !== id) return false;
+    if (b.idx !== r.idx) return false;
+    r.marcas.push(b.falta ? 'falta' : b.ok ? 'si' : 'no');
     r.idx++;
     return;
   }
@@ -769,6 +918,29 @@ function accionJugador_(st, b, llegada) {
     revisarAvance_(st);
     return;
   }
+  if (st.game === 'basta' && st.phase === 'WRITING') {
+    if (r.hojas[id]) return false;
+    const hoja = r.cats.map(function (_, i) { return limpiarTexto_(Array.isArray(v) ? v[i] : '', LARGO_BASTA); });
+    if (b.basta && !r.basta) {
+      const mal = hoja.findIndex(function (t) { return !empiezaCon_(t, r.letra); });
+      if (mal >= 0) throw aviso_('Para gritar ¡BASTA! falta "' + r.cats[mal] + '" con ' + r.letra + '.');
+      r.basta = id;
+      apurarBasta_(r);
+    }
+    r.hojas[id] = hoja;
+    revisarAvance_(st);
+    return;
+  }
+  if (st.phase === 'REVIEW') {
+    if (r.votos[id] !== undefined || !Array.isArray(v)) return false;
+    // Cada tachón es "categoría:jugador". Las propias no se pueden tachar.
+    const validas = r.tablero.reduce(function (todas, f, i) {
+      return todas.concat(f.celdas.filter(function (c) { return c.id !== id; }).map(function (c) { return i + ':' + c.id; }));
+    }, []);
+    r.votos[id] = validas.filter(function (x) { return v.indexOf(x) >= 0; });
+    revisarAvance_(st);
+    return;
+  }
   if (st.phase === 'WRITING') {
     if (r.textos[id] !== undefined) return false;
     const texto = limpiarCuento_(v);
@@ -784,6 +956,7 @@ function accionJugador_(st, b, llegada) {
   if (st.game === 'impostor' && (r.jugadores.indexOf(v) < 0 || v === id)) return false;
   if (st.game === 'locas' && (!r.subs[v] || r.subs[v].id === id)) return false;
   if ((st.game === 'trivia' || st.game === 'conoces') && ['A', 'B', 'C', 'D'].indexOf(v) < 0) return false;
+  if (st.game === 'prefieres' && v !== 'A' && v !== 'B') return false;
   if (st.game === 'cuento' && (!r.subs[v] || r.subs[v].ids.indexOf(id) >= 0)) return false;
   if (st.game === 'ojo' && (typeof v !== 'number' || !isFinite(v) || v < 0 || v > MAX_NUMERO)) {
     throw aviso_('Escribe un número válido.');
@@ -812,19 +985,26 @@ function limpiarTexto_(v, largo) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+/** ¿Empieza con la letra? Vale con artículo o sin él: "La Paz" sirve para la L y para la P. */
+function empiezaCon_(texto, letra) {
+  const l = letra.toLowerCase();
+  return [texto, texto.replace(/^(el|la|los|las|un|una|unos|unas)\s+/i, '')].some(function (t) { return claveNombre_(t).charAt(0) === l; });
+}
+
 /** Compara sin tildes, mayúsculas ni artículos, y perdona una o dos letras mal en respuestas largas. */
 function aciertaTexto_(v, acepta) {
-  const base = function (t) {
-    const corto = String(t).trim().replace(/^(es\s+)?((el|la|los|las|un|una|unos|unas)\s+)?/i, '');
-    return claveNombre_(corto) || claveNombre_(t);
-  };
-  const dicho = base(String(v === null || v === undefined ? '' : v).slice(0, 100));
+  const dicho = sinArticulo_(String(v === null || v === undefined ? '' : v).slice(0, 100));
   if (!dicho) return false;
   return acepta.some(function (a) {
-    const bien = base(a);
+    const bien = sinArticulo_(a);
     const margen = bien.length >= 9 ? 2 : bien.length >= 5 ? 1 : 0;
     return Math.abs(bien.length - dicho.length) <= margen && distancia_(bien, dicho) <= margen;
   });
+}
+
+function sinArticulo_(t) {
+  const corto = String(t).trim().replace(/^(es\s+)?((el|la|los|las|un|una|unos|unas)\s+)?/i, '');
+  return claveNombre_(corto) || claveNombre_(t);
 }
 
 function distancia_(a, b) {
@@ -925,25 +1105,28 @@ function humanos_(st) {
 /** Vueltas a todos los juegos en orden distinto, sin repetir el mismo dos veces seguidas. */
 function colaMix_(st, vueltas, elegidos) {
   const juegos = Object.keys(FASE_INICIAL).filter(function (j) {
-    return (j !== 'mimica' || humanos_(st) >= 2) && (!Array.isArray(elegidos) || elegidos.indexOf(j) >= 0);
+    return (!esActuado_(j) || humanos_(st) >= 2) && (!Array.isArray(elegidos) || elegidos.indexOf(j) >= 0);
   });
   if (juegos.length < 2) throw aviso_('Elige al menos 2 juegos para el mix.');
   let cola = [];
-  for (let v = 0; v < vueltas; v++) {
-    const vuelta = mezclar_(juegos.slice());
-    if (cola.length && vuelta[0] === cola[cola.length - 1]) vuelta.push(vuelta.shift());
-    cola = cola.concat(vuelta);
+  // La última vale doble: conviene que no sea un juego donde solo suma quien actúa.
+  for (let intento = 0; intento < 200; intento++) {
+    cola = [];
+    let bien = true;
+    for (let v = 0; v < vueltas; v++) {
+      const vuelta = mezclar_(juegos);
+      if (vuelta[0] === cola[cola.length - 1]) bien = false;
+      cola = cola.concat(vuelta);
+    }
+    if (bien && !esActuado_(cola[cola.length - 1])) break;
   }
-  // La última vale doble: no puede ser Mímica, donde solo suma quien actúa.
-  const u = cola.length - 1;
-  if (cola[u] === 'mimica' && u > 0) { cola[u] = cola[u - 1]; cola[u - 1] = 'mimica'; }
   return cola;
 }
 
-/** Posición de la siguiente ronda, o -1 si ya terminó. Salta Mímica si ya no alcanza la gente. */
+/** Posición de la siguiente ronda, o -1 si ya terminó. Salta Mímica y Palabra Prohibida si ya no alcanza la gente. */
 function siguienteDelPlan_(st) {
   for (let i = st.plan.i + 1; i < st.plan.cola.length; i++) {
-    if (st.plan.cola[i] !== 'mimica' || humanos_(st) >= 2) return i;
+    if (!esActuado_(st.plan.cola[i]) || humanos_(st) >= 2) return i;
   }
   return -1;
 }
@@ -966,7 +1149,8 @@ function esDoble_(st, i) {
 
 function iniciarRonda_(st) {
   ajustarMesa_(st);
-  const jugadores = activos_(st).filter(function (p) { return st.game !== 'mimica' || !p.bot; })
+  repartirEquipos_(st);
+  const jugadores = activos_(st).filter(function (p) { return !esActuado_(st.game) || !p.bot; })
     .map(function (p) { return p.id; });
   const r = { jugadores: jugadores, votos: {}, ts: {} };
 
@@ -991,10 +1175,30 @@ function iniciarRonda_(st) {
     r.pregunta = f.pregunta.split('{jugador}').join(nombre);
     r.manos = repartir_(st, jugadores, tipoLocas_(f));
     r.elegidas = {};
-  } else if (st.game === 'mimica') {
-    r.actor = siguienteActor_(st, jugadores);
-    r.aciertos = [];
+  } else if (esActuado_(st.game)) {
+    r.actor = siguienteEnTurno_(st, jugadores, 'ultimoActor');
+    r.marcas = [];
     r.idx = 0;
+  } else if (st.game === 'prefieres') {
+    const f = tomar_('QuePrefieres', 1, true)[0];
+    r.opciones = { A: f.opcion_a, B: f.opcion_b };
+    r.pregunta = f.opcion_a + ' o ' + f.opcion_b;
+    reloj_(r, DURACION_MS.prefieres);
+  } else if (st.game === 'basta') {
+    const filas = tomar_('Basta', CATEGORIAS_BASTA, true);
+    r.letra = letraNueva_(st);
+    r.pregunta = 'Letra ' + r.letra;
+    r.cats = filas.map(function (f) { return f.categoria; });
+    r.hojas = {};
+    r.deBots = {};
+    jugadores.filter(function (id) { return esBot_(st, id); }).forEach(function (id) {
+      r.deBots[id] = filas.map(function (f) {
+        const sirven = String(f.ejemplos || '').split(',').map(function (x) { return x.trim(); })
+          .filter(function (x) { return x && empiezaCon_(x, r.letra); });
+        return sirven.length && Math.random() < BOT_LLENA_BASTA ? azar_(sirven) : '';
+      });
+    });
+    reloj_(r, DURACION_MS.basta);
   } else if (st.game === 'trivia') {
     const f = tomar_('Trivia', 1, true)[0];
     r.categoria = f.categoria;
@@ -1006,8 +1210,8 @@ function iniciarRonda_(st) {
     // Se habla de una persona real: los bots solo adivinan.
     const personas = jugadores.filter(function (id) { return !esBot_(st, id); });
     const f = tomar_('MeConoces', 1, true)[0];
-    r.sobre = siguienteEnTurno_(st, personas, st.ultimoSobre);
-    st.ultimoSobre = r.sobre;
+    r.sobre = siguienteEnTurno_(st, personas, 'ultimoSobre');
+    anotarTurno_(st, 'ultimoSobre', r.sobre);
     r.pregunta = f.pregunta;
     r.opciones = { A: f.opcion_a, B: f.opcion_b, C: f.opcion_c, D: f.opcion_d };
     reloj_(r, DURACION_MS.conoces);
@@ -1039,7 +1243,23 @@ function iniciarRonda_(st) {
   st.phase = FASE_INICIAL[st.game];
   st.rid++;
   st.ronda++;
-  if (st.game !== 'mimica') programarBots_(st);
+  if (!esActuado_(st.game)) programarBots_(st);
+}
+
+/** Deja solo los últimos segundos para terminar de escribir, también a los bots. */
+function apurarBasta_(r) {
+  const fin = Date.now() + CIERRE_BASTA_MS;
+  if (r.endsAt > fin) { r.total = CIERRE_BASTA_MS; r.endsAt = fin; }
+  Object.keys(r.bots).forEach(function (x) { r.bots[x] = Math.min(r.bots[x], Date.now() + 1000 + Math.random() * 5000); });
+}
+
+/** Letra para Basta, sin repetir hasta que se acaben. */
+function letraNueva_(st) {
+  let libres = LETRAS_BASTA.split('').filter(function (l) { return (st.letras || []).indexOf(l) < 0; });
+  if (!libres.length) { st.letras = []; libres = LETRAS_BASTA.split(''); }
+  const l = azar_(libres);
+  st.letras = (st.letras || []).concat(l);
+  return l;
 }
 
 function reloj_(r, ms) {
@@ -1051,9 +1271,10 @@ function reloj_(r, ms) {
 function esperados_(st) {
   const r = st.r;
   if (!r || st.phase === 'REVEAL') return [];
-  if (st.game === 'mimica') return st.phase === 'READY' ? [r.actor] : [];
+  if (esActuado_(st.game)) return st.phase === 'READY' ? [r.actor] : [];
   return r.jugadores.filter(function (id) {
     if (st.paused.indexOf(id) >= 0) return false;
+    if (st.phase === 'REVIEW') return !esBot_(st, id);
     if (st.game === 'locas' && st.phase === 'VOTING') {
       return r.subs.some(function (s) { return s.id !== id; });
     }
@@ -1066,12 +1287,12 @@ function respondieron_(st) {
   if (!r || st.phase === 'REVEAL') return [];
   if (st.phase === 'ROLES') return r.vistos;
   if (st.phase === 'PICKING') return Object.keys(r.elegidas);
-  if (st.phase === 'WRITING') return Object.keys(r.textos);
+  if (st.phase === 'WRITING') return Object.keys(st.game === 'basta' ? r.hojas : r.textos);
   return Object.keys(r.votos);
 }
 
 function revisarAvance_(st) {
-  if (['VOTING', 'PICKING', 'ANSWERING', 'WRITING'].indexOf(st.phase) < 0) return;
+  if (['VOTING', 'PICKING', 'ANSWERING', 'WRITING', 'REVIEW'].indexOf(st.phase) < 0) return;
   const ya = respondieron_(st);
   const faltan = esperados_(st).filter(function (id) { return ya.indexOf(id) < 0; });
   if (!faltan.length && ya.length) avanzar_(st, 'todos');
@@ -1096,14 +1317,25 @@ function avanzar_(st, motivo) {
       r.lectura = { desde: Date.now() + MARGEN_INICIO_MS, cada: n <= 4 ? 4200 : n <= 6 ? 3600 : 3000 };
       st.phase = 'VOTING';
     }
+  } else if (st.phase === 'WRITING' && st.game === 'basta') {
+    r.tablero = armarTablero_(r);
+    if (r.tablero.some(function (f) { return f.celdas.some(function (c) { return !c.mala; }); })) {
+      reloj_(r, REVISION_BASTA_MS);
+      st.phase = 'REVIEW';
+    } else cerrarRonda_(st, motivo);
   } else if (st.phase === 'WRITING') {
     r.subs = armarCuentos_(r);
     r.endsAt = null; r.total = null;
     st.phase = 'VOTING';
   } else if (st.phase === 'READY') {
-    r.palabras = tomar_('Mimica', PALABRAS_POR_TURNO, false);
-    st.ultimoActor = r.actor;
-    reloj_(r, DURACION_MS.mimica);
+    r.palabras = tomar_(st.game === 'mimica' ? 'Mimica' : 'PalabraProhibida', PALABRAS_POR_TURNO, false).map(function (f) {
+      return {
+        _fila: f._fila, categoria: f.categoria, palabra: f.palabra,
+        no: f.prohibidas ? f.prohibidas.split(',').map(function (x) { return x.trim(); }) : undefined
+      };
+    });
+    anotarTurno_(st, 'ultimoActor', r.actor);
+    reloj_(r, DURACION_MS[st.game]);
     st.phase = 'ACTING';
   } else if (st.phase !== 'REVEAL') {
     cerrarRonda_(st, motivo);
@@ -1126,6 +1358,19 @@ function armarCuentos_(r) {
     if (subs.length < 4 && !buscar(m)) subs.push({ texto: m, ids: [] });
   });
   return mezclar_(subs);
+}
+
+/** Todas las respuestas de Basta por categoría; las que no empiezan con la letra ya van anuladas. */
+function armarTablero_(r) {
+  Object.keys(r.deBots).forEach(function (id) { if (!r.hojas[id]) r.hojas[id] = r.deBots[id]; });
+  return r.cats.map(function (cat, i) {
+    return {
+      cat: cat,
+      celdas: r.jugadores.filter(function (id) { return r.hojas[id] && r.hojas[id][i]; }).map(function (id) {
+        return { id: id, texto: r.hojas[id][i], mala: !empiezaCon_(r.hojas[id][i], r.letra) };
+      })
+    };
+  });
 }
 
 function cerrarRonda_(st, motivo) {
@@ -1178,17 +1423,57 @@ function cerrarRonda_(st, motivo) {
     }).sort(function (a, b) { return b.votos - a.votos; });
   }
 
-  if (st.game === 'mimica') {
+  if (esActuado_(st.game)) {
+    const n = aciertos_(r);
     res.actor = r.actor;
-    res.palabras = r.aciertos;
-    if (r.aciertos.length) sumar(r.actor, r.aciertos.length * 100);
-    stats.actor = {};
-    stats.actor[r.actor] = r.aciertos.length;
+    res.faltas = r.marcas.filter(function (m) { return m === 'falta'; }).length;
+    res.palabras = r.marcas.map(function (m, i) { return m === 'si' ? r.palabras[i % r.palabras.length].palabra : ''; })
+      .filter(function (x) { return x; });
+    const gano = Math.max(0, n * 100 - res.faltas * 50);
+    if (gano) sumar(r.actor, gano);
+    const cual = st.game === 'mimica' ? 'actor' : 'describe';
+    stats[cual] = {};
+    stats[cual][r.actor] = n;
     if (r.palabras) {
       const usadas = r.palabras.slice(0, r.idx + 1);
-      pendientes_.push(function () { marcarUsadas_('Mimica', usadas); });
+      const pestana = st.game === 'mimica' ? 'Mimica' : 'PalabraProhibida';
+      pendientes_.push(function () { marcarUsadas_(pestana, usadas); });
     }
-    resumen = r.aciertos.join(', ');
+    resumen = res.palabras.join(', ');
+  }
+
+  if (st.game === 'prefieres') {
+    const c = contar_(r.votos, ['A', 'B']);
+    res.votos = r.votos;
+    res.conteo = c;
+    res.mayoria = c.A === c.B ? null : c.A > c.B ? 'A' : 'B'; // null: empate (o nadie votó)
+    res.acertaron = Object.keys(r.votos).filter(function (id) { return r.votos[id] === res.mayoria; });
+    stats.mayoria = {};
+    Object.keys(r.votos).forEach(function (id) { if (!res.mayoria) sumar(id, 50); });
+    res.acertaron.forEach(function (id) { sumar(id, 100); stats.mayoria[id] = 1; });
+  }
+
+  if (st.game === 'basta') {
+    res.letra = r.letra;
+    res.basta = r.basta || null;
+    res.acertaron = [];
+    stats.unica = {};
+    res.tablero = (r.tablero || armarTablero_(r)).map(function (f, i) {
+      const celdas = f.celdas.map(function (c) {
+        // La anula más de la mitad de quienes revisaron, sin contar a quien la escribió.
+        const jurado = Object.keys(r.votos).filter(function (id) { return id !== c.id; });
+        const contra = jurado.filter(function (id) { return r.votos[id].indexOf(i + ':' + c.id) >= 0; }).length;
+        return { id: c.id, texto: c.texto, mala: c.mala || contra * 2 > jurado.length };
+      });
+      celdas.forEach(function (c) {
+        if (c.mala) { c.puntos = 0; return; }
+        const iguales = celdas.filter(function (x) { return !x.mala && sinArticulo_(x.texto) === sinArticulo_(c.texto); }).length;
+        c.puntos = iguales > 1 ? 25 : 50;
+        sumar(c.id, c.puntos);
+        if (iguales === 1) stats.unica[c.id] = (stats.unica[c.id] || 0) + 1;
+      });
+      return { cat: f.cat, celdas: celdas };
+    });
   }
 
   if (st.game === 'trivia') {
@@ -1267,6 +1552,7 @@ function cerrarRonda_(st, motivo) {
   res.ganadores = maximos_(puntos);
   res.cambioLider = !!(liderAntes && liderAhora && liderAntes !== liderAhora);
   res.lider = liderAhora;
+  if (st.equipos) sumarEquipos_(st, res);
 
   r.res = res;
   r.endsAt = null;
@@ -1282,6 +1568,29 @@ function cerrarRonda_(st, motivo) {
     escribirJugadores_(copia);
     anotarHistorial_(fila);
   });
+}
+
+/**
+ * Cada equipo suma el promedio de su gente: así es justo aunque no sean la misma cantidad.
+ * En Mímica y Palabra Prohibida solo suma una persona por todo el equipo, y cuenta la mitad.
+ */
+function sumarEquipos_(st, res) {
+  const lista = st.equipos.lista;
+  const lider = function () {
+    const max = Math.max.apply(null, lista.map(function (e) { return e.puntos; }));
+    const top = lista.filter(function (e) { return e.puntos === max && max > 0; });
+    return top.length === 1 ? top[0].nombre : null;
+  };
+  const antes = lider();
+  res.equipos = lista.map(function (e, i) {
+    const suyos = st.r.jugadores.filter(function (id) { return equipoDe_(st, id) === i; });
+    const total = suyos.reduce(function (n, id) { return n + (res.puntos[id] || 0); }, 0);
+    const suma = Math.round(total / (esActuado_(st.game) ? 2 : Math.max(1, suyos.length)));
+    e.puntos += suma;
+    return suma;
+  });
+  res.liderEquipo = lider();
+  res.cambioLider = !!(antes && res.liderEquipo && antes !== res.liderEquipo);
 }
 
 function contar_(votos, ids) {
@@ -1305,12 +1614,21 @@ function lider_(players) {
   return top.length === 1 ? top[0] : null;
 }
 
-function siguienteActor_(st, jugadores) {
-  return siguienteEnTurno_(st, jugadores, st.ultimoActor);
+/** A quién le toca. Con equipos se turnan los equipos y, dentro de cada uno, su gente. */
+function siguienteEnTurno_(st, jugadores, clave) {
+  const eq = st.equipos;
+  if (!eq) return siguienteDespues_(st, jugadores, st[clave]);
+  const n = eq.lista.length;
+  const desde = equipoDe_(st, st[clave]);
+  for (let i = 1; i <= n; i++) {
+    const t = (desde + i + n) % n;
+    const suyos = jugadores.filter(function (id) { return equipoDe_(st, id) === t; });
+    if (suyos.length) return siguienteDespues_(st, suyos, ((st.turnoEq || {})[clave] || {})[t]);
+  }
+  return jugadores[0];
 }
 
-/** A quién le toca después de "ultimo", siguiendo el orden de la mesa. */
-function siguienteEnTurno_(st, jugadores, ultimo) {
+function siguienteDespues_(st, jugadores, ultimo) {
   const orden = st.players.map(function (p) { return p.id; });
   const desde = orden.indexOf(ultimo);
   for (let n = 1; n <= orden.length; n++) {
@@ -1318,6 +1636,14 @@ function siguienteEnTurno_(st, jugadores, ultimo) {
     if (jugadores.indexOf(id) >= 0) return id;
   }
   return jugadores[0];
+}
+
+function anotarTurno_(st, clave, id) {
+  st[clave] = id;
+  if (!st.equipos) return;
+  st.turnoEq = st.turnoEq || {};
+  st.turnoEq[clave] = st.turnoEq[clave] || {};
+  st.turnoEq[clave][equipoDe_(st, id)] = id;
 }
 
 /** Tipo de una frase o carta. Lo que no tenga uno válido cuenta como "cosa". */
@@ -1394,8 +1720,8 @@ function quitarJugador_(st, id) {
 function ajustarMesa_(st) {
   const humanos = activos_(st).filter(function (p) { return !p.bot; }).length;
   if (!humanos) throw aviso_('Falta al menos una persona. Entren escaneando el código.');
-  if (st.game === 'mimica') {
-    if (humanos < 2) throw aviso_('Mímica necesita al menos 2 personas: una actúa y otra adivina.');
+  if (esActuado_(st.game)) {
+    if (humanos < 2) throw aviso_(NOMBRE_JUEGO[st.game] + ' necesita al menos 2 personas: una ' + (st.game === 'mimica' ? 'actúa' : 'describe') + ' y otra adivina.');
     return;
   }
   const manuales = activos_(st).filter(function (p) { return p.bot && !p.auto; }).length;
@@ -1419,6 +1745,7 @@ function programarBots_(st) {
     VOTING: [2500, 9000], PICKING: [3000, 9000], ANSWERING: [5000, 17000], WRITING: [8000, 22000]
   }[st.phase];
   if (esCarrera_(st)) { rango[0] = 15000; rango[1] = 45000; }
+  if (st.game === 'basta' && rango) { rango[0] = 30000; rango[1] = 65000; }
   esperados_(st).filter(function (id) { return esBot_(st, id); }).forEach(function (id) {
     // En El Impostor dan su pista siguiendo el orden de la ronda.
     const espera = st.phase === 'ROLES'
@@ -1444,9 +1771,11 @@ function moverBots_(st) {
     const otros = r.jugadores.filter(function (x) { return x !== id; });
     if (st.phase === 'ROLES') { r.vistos.push(id); return; }
     if (st.phase === 'PICKING') { r.elegidas[id] = Math.floor(Math.random() * r.manos[id].length); return; }
+    if (st.phase === 'WRITING' && st.game === 'basta') { r.hojas[id] = r.deBots[id]; return; }
     if (st.phase === 'WRITING') { r.textos[id] = r.mentiras.shift() || 'Nadie lo sabe con certeza'; return; }
     if (st.game === 'mas') r.votos[id] = azar_(r.jugadores);
     if (st.game === 'conoces') r.votos[id] = azar_(['A', 'B', 'C', 'D']);
+    if (st.game === 'prefieres') r.votos[id] = azar_(['A', 'B']);
     if (esCarrera_(st)) r.votos[id] = Math.random() < BOT_ACIERTA_CARRERA;
     if (st.game === 'ojo') r.votos[id] = calculoDeBot_(r);
     if (st.game === 'cuento') {
@@ -1529,7 +1858,10 @@ function calcularTitulos_(st) {
     ['lector', 'Lee la Mente', function (n) { return veces(n, 'gusto adivinado', 'gustos adivinados'); }],
     ['punteria', 'Ojo de Águila', function (n) { return veces(n, 'cálculo ganador', 'cálculos ganadores'); }],
     ['cuentero', 'Puro Cuento', function (n) { return veces(n, 'persona engañada', 'personas engañadas'); }],
-    ['veloz', 'Mente Veloz', function (n) { return veces(n, 'acertijo resuelto', 'acertijos resueltos'); }]
+    ['veloz', 'Mente Veloz', function (n) { return veces(n, 'acertijo resuelto', 'acertijos resueltos'); }],
+    ['describe', 'Pico de Oro', function (n) { return veces(n, 'palabra bien explicada', 'palabras bien explicadas'); }],
+    ['unica', 'Diccionario Andante', function (n) { return veces(n, 'respuesta que nadie más tuvo', 'respuestas que nadie más tuvo'); }],
+    ['mayoria', 'La Voz del Pueblo', function (n) { return veces(n, 'vez con la mayoría', 'veces con la mayoría'); }]
   ];
   const vigentes = st.players.map(function (p) { return p.id; });
   return defs.map(function (d) {
@@ -1566,16 +1898,26 @@ function tabla_(nombre) {
   return { cab: cab, filas: filas };
 }
 
-/** Elige filas no usadas al azar. Si no alcanzan, reinicia la columna "usada". */
+/**
+ * Elige filas no usadas al azar: primero las del paquete de la mesa y, si no alcanzan, las generales.
+ * Cuando a un grupo ya no le quedan sin usar, se reinicia su columna "usada".
+ */
 function tomar_(nombre, cantidad, marcar) {
   const filas = tabla_(nombre).filas;
   if (!filas.length) throw aviso_('La pestaña "' + nombre + '" está vacía. Agrega contenido.');
-  let elegidas = mezclar_(filas.filter(function (f) { return !f.usada; })).slice(0, cantidad);
-  if (elegidas.length < Math.min(cantidad, filas.length)) {
-    const ya = elegidas.map(function (f) { return f._fila; });
-    const resto = mezclar_(filas.filter(function (f) { return ya.indexOf(f._fila) < 0; }));
-    elegidas = elegidas.concat(resto.slice(0, cantidad - elegidas.length));
-    reiniciarUsadas_(nombre);
+  const de = function (paquete) { return filas.filter(function (f) { return claveNombre_(f.paquete || '') === paquete; }); };
+  let grupos = (paquete_ ? [de(paquete_), de('')] : [de('')]).filter(function (g) { return g.length; });
+  if (!grupos.length) grupos = [filas];
+  let elegidas = [];
+  grupos.forEach(function (g) {
+    if (elegidas.length >= cantidad) return;
+    let libres = g.filter(function (f) { return !f.usada; });
+    if (!libres.length) { reiniciarUsadas_(nombre, g); libres = g; }
+    elegidas = elegidas.concat(mezclar_(libres).slice(0, cantidad - elegidas.length));
+  });
+  if (elegidas.length < cantidad) {
+    const resto = [].concat.apply([], grupos).filter(function (f) { return elegidas.indexOf(f) < 0; });
+    elegidas = elegidas.concat(mezclar_(resto).slice(0, cantidad - elegidas.length));
   }
   if (marcar) marcarUsadas_(nombre, elegidas);
   return elegidas;
@@ -1585,10 +1927,14 @@ function columnaUsada_(h) {
   return h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0].indexOf('usada') + 1;
 }
 
-function reiniciarUsadas_(nombre) {
+function reiniciarUsadas_(nombre, filas) {
   const h = hoja_(nombre);
   const col = columnaUsada_(h);
-  if (col && h.getLastRow() > 1) h.getRange(2, col, h.getLastRow() - 1, 1).setValue(false);
+  if (!col) return;
+  const rango = h.getRange(2, col, h.getLastRow() - 1, 1);
+  const valores = rango.getValues();
+  filas.forEach(function (f) { valores[f._fila - 2][0] = false; });
+  rango.setValues(valores);
 }
 
 function marcarUsadas_(nombre, filas) {
@@ -1661,6 +2007,8 @@ function setupSheet() {
     // Las pestañas de Locas de una versión anterior las cambia cargar_().
     props.setProperty('CONTENIDO', VERSION_CONTENIDO);
     props.setProperty('EXTRA', VERSION_EXTRA);
+    instalarPaquetes_();
+    props.setProperty('PAQUETES', VERSION_PAQUETES);
     if (creadas.indexOf(PESTANAS_LOCAS[0]) >= 0 && creadas.indexOf(PESTANAS_LOCAS[1]) >= 0) props.setProperty('LOCAS', VERSION_LOCAS);
     console.log(creadas.length ? 'Pestañas creadas: ' + creadas.join(', ') : 'Todas las pestañas ya existían.');
   });
@@ -1689,6 +2037,49 @@ function instalar_(reemplazar, solo) {
   });
   SpreadsheetApp.flush();
   return hechas;
+}
+
+/** Agrega al final de cada pestaña las filas de los paquetes que falten. No toca las que ya están. */
+function instalarPaquetes_() {
+  const libro = SpreadsheetApp.getActiveSpreadsheet();
+  const banco = bancoPaquetes_();
+  const defs = datosIniciales_();
+  const armar = armadores_();
+  Object.keys(armar).forEach(function (nombre) {
+    const h = libro.getSheetByName(nombre);
+    if (!h) return;
+    const cab = h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0].map(String);
+    if (cab.indexOf('paquete') < 0) {
+      cab.push('paquete');
+      h.getRange(1, cab.length).setValue('paquete').setFontWeight('bold').setFontColor('#ffffff').setBackground('#1b2550');
+    }
+    const ultima = Math.max(1, h.getLastRow());
+    const ya = h.getRange(1, 1, ultima, 1).getValues().map(function (f) { return String(f[0]); });
+    const filas = [];
+    PAQUETES.forEach(function (paquete) {
+      if (!banco[paquete][nombre]) return;
+      armar[nombre](banco[paquete][nombre]).forEach(function (f, i) {
+        const id = paquete + '-' + (i + 1);
+        if (ya.indexOf(id) >= 0) return;
+        const valores = [id].concat(f, false);
+        filas.push(cab.map(function (c) {
+          if (c === 'paquete') return paquete === 'ninos' ? 'niños' : paquete;
+          const j = defs[nombre].cab.indexOf(c);
+          return j < 0 ? '' : valores[j];
+        }));
+      });
+    });
+    if (!filas.length) return;
+    const faltan = ultima + filas.length - h.getMaxRows();
+    if (faltan > 0) h.insertRowsAfter(h.getMaxRows(), faltan);
+    cab.forEach(function (c, j) {
+      const rango = h.getRange(ultima + 1, j + 1, filas.length, 1);
+      if (c === 'usada') rango.insertCheckboxes();
+      else rango.setNumberFormat('@');
+    });
+    h.getRange(ultima + 1, 1, filas.length, cab.length).setValues(filas);
+  });
+  SpreadsheetApp.flush();
 }
 
 function escribirPestana_(h, def) {
@@ -1722,71 +2113,84 @@ function limpiarEstado() {
   });
 }
 
-function datosIniciales_() {
-  const conId = function (prefijo, filas) {
-    return filas.map(function (f, i) { return [prefijo + (i + 1)].concat(f, false); });
-  };
+/** Cómo se convierte el banco de cada pestaña en filas (sin id ni usada). */
+function armadores_() {
   /** { categoría: ['a|b', ...] } -> [[categoría, 'a', 'b'], ...] */
   const porCategoria = function (banco) {
     return Object.keys(banco).reduce(function (todas, cat) {
       return todas.concat(banco[cat].map(function (l) { return [cat].concat(l.split('|')); }));
     }, []);
   };
-  /** { tipo: ['texto', ...] } -> [['texto', tipo], ...] */
-  const conTipo = function (banco) {
-    return TIPOS_LOCAS.reduce(function (todas, tipo) {
-      return todas.concat(banco[tipo].map(function (t) { return [t, tipo]; }));
-    }, []);
+  const separar = function (banco) { return banco.map(function (l) { return l.split('|'); }); };
+  /** Las dos primeras partes en su columna y el resto junto en la tercera, separado por | */
+  const conResto = function (banco) {
+    return separar(banco).map(function (x) { return [x[0], x[1], x.slice(2).join('|')]; });
+  };
+  return {
+    MasProbable: function (b) { return b.map(function (t) { return [t]; }); },
+    Impostor: porCategoria,
+    RespuestasLocas_Preguntas: conTipo_,
+    Mimica: porCategoria,
+    Trivia: function (b) {
+      return porCategoria(b).map(function (f) {
+        const opciones = mezclar_(f.slice(2));
+        return [f[0], f[1]].concat(opciones, 'ABCD'.charAt(opciones.indexOf(f[2])));
+      });
+    },
+    MeConoces: separar,
+    AlOjo: separar,
+    PuroCuento: conResto,
+    Emojis: function (b) { return porCategoria(b).map(function (f) { return [f[1], f[2], f.slice(3).join('|'), f[0]]; }); },
+    Adivinanzas: conResto,
+    QuePrefieres: separar,
+    PalabraProhibida: separar,
+    Basta: function (b) { return separar(b).map(function (x) { return [x[0], x[1] || '']; }); }
+  };
+}
+
+/** { tipo: ['texto', ...] } -> [['texto', tipo], ...] */
+function conTipo_(banco) {
+  return TIPOS_LOCAS.reduce(function (todas, tipo) {
+    return todas.concat((banco[tipo] || []).map(function (t) { return [t, tipo]; }));
+  }, []);
+}
+
+function datosIniciales_() {
+  const armar = armadores_();
+  const filas = function (prefijo, nombre, banco) {
+    return armar[nombre](banco).map(function (f, i) { return [prefijo + (i + 1)].concat(f, false); });
   };
   return {
     Jugadores: { cab: ['id', 'nombre', 'avatar', 'audio_nombre', 'puntos', 'sala'], anchos: [90, 160, 80, 200, 80, 80], filas: [] },
-    MasProbable: { cab: ['id', 'pregunta', 'usada'], anchos: [60, 620, 80], filas: conId('m', BANCO_MAS) },
+    MasProbable: { cab: ['id', 'pregunta', 'usada'], anchos: [60, 620, 80], filas: filas('m', 'MasProbable', BANCO_MAS) },
     Impostor: {
       cab: ['id', 'categoria', 'palabra', 'pista', 'asociaciones', 'usada'], anchos: [60, 170, 200, 400, 400, 80],
-      filas: conId('i', porCategoria(BANCO_IMPOSTOR))
+      filas: filas('i', 'Impostor', BANCO_IMPOSTOR)
     },
-    RespuestasLocas_Preguntas: { cab: ['id', 'pregunta', 'tipo', 'usada'], anchos: [60, 620, 90, 80], filas: conId('q', conTipo(BANCO_LOCAS_PREGUNTAS)) },
+    RespuestasLocas_Preguntas: { cab: ['id', 'pregunta', 'tipo', 'usada'], anchos: [60, 620, 90, 80], filas: filas('q', 'RespuestasLocas_Preguntas', BANCO_LOCAS_PREGUNTAS) },
     RespuestasLocas_Cartas: {
       cab: ['id', 'respuesta', 'tipo'], anchos: [60, 520, 90],
-      filas: conTipo(BANCO_LOCAS_CARTAS).map(function (c, i) { return ['c' + (i + 1)].concat(c); })
+      filas: conTipo_(BANCO_LOCAS_CARTAS).map(function (c, i) { return ['c' + (i + 1)].concat(c); })
     },
-    Mimica: { cab: ['id', 'categoria', 'palabra', 'usada'], anchos: [60, 180, 340, 80], filas: conId('w', porCategoria(BANCO_MIMICA)) },
+    Mimica: { cab: ['id', 'categoria', 'palabra', 'usada'], anchos: [60, 180, 340, 80], filas: filas('w', 'Mimica', BANCO_MIMICA) },
     Trivia: {
       cab: ['id', 'categoria', 'pregunta', 'opcion_a', 'opcion_b', 'opcion_c', 'opcion_d', 'correcta', 'usada'],
-      anchos: [60, 140, 460, 160, 160, 160, 160, 80, 80],
-      filas: conId('t', porCategoria(BANCO_TRIVIA).map(function (f) {
-        const opciones = mezclar_(f.slice(2));
-        return [f[0], f[1]].concat(opciones, 'ABCD'.charAt(opciones.indexOf(f[2])));
-      }))
+      anchos: [60, 140, 460, 160, 160, 160, 160, 80, 80], filas: filas('t', 'Trivia', BANCO_TRIVIA)
     },
     MeConoces: {
       cab: ['id', 'pregunta', 'opcion_a', 'opcion_b', 'opcion_c', 'opcion_d', 'usada'], anchos: [60, 460, 200, 200, 200, 200, 80],
-      filas: conId('k', BANCO_CONOCES.map(function (l) { return l.split('|'); }))
+      filas: filas('k', 'MeConoces', BANCO_CONOCES)
     },
-    AlOjo: {
-      cab: ['id', 'pregunta', 'respuesta', 'unidad', 'usada'], anchos: [60, 560, 120, 140, 80],
-      filas: conId('n', BANCO_OJO.map(function (l) { return l.split('|'); }))
-    },
-    PuroCuento: {
-      // Las mentiras van juntas en una celda, separadas por |
-      cab: ['id', 'pregunta', 'verdad', 'mentiras', 'usada'], anchos: [60, 560, 260, 620, 80],
-      filas: conId('p', BANCO_CUENTO.map(function (l) {
-        const x = l.split('|');
-        return [x[0], x[1], x.slice(2).join('|')];
-      }))
-    },
-    Emojis: {
-      // En "tambien" van otras respuestas válidas, separadas por |
-      cab: ['id', 'pregunta', 'respuesta', 'tambien', 'categoria', 'usada'], anchos: [60, 200, 320, 420, 120, 80],
-      filas: conId('e', porCategoria(BANCO_EMOJIS).map(function (f) { return [f[1], f[2], f.slice(3).join('|'), f[0]]; }))
-    },
-    Adivinanzas: {
-      cab: ['id', 'pregunta', 'respuesta', 'tambien', 'usada'], anchos: [60, 620, 200, 320, 80],
-      filas: conId('a', BANCO_ADIVINANZAS.map(function (l) {
-        const x = l.split('|');
-        return [x[0], x[1], x.slice(2).join('|')];
-      }))
-    },
+    AlOjo: { cab: ['id', 'pregunta', 'respuesta', 'unidad', 'usada'], anchos: [60, 560, 120, 140, 80], filas: filas('n', 'AlOjo', BANCO_OJO) },
+    // Las mentiras van juntas en una celda, separadas por |
+    PuroCuento: { cab: ['id', 'pregunta', 'verdad', 'mentiras', 'usada'], anchos: [60, 560, 260, 620, 80], filas: filas('p', 'PuroCuento', BANCO_CUENTO) },
+    // En "tambien" van otras respuestas válidas, separadas por |
+    Emojis: { cab: ['id', 'pregunta', 'respuesta', 'tambien', 'categoria', 'usada'], anchos: [60, 200, 320, 420, 120, 80], filas: filas('e', 'Emojis', BANCO_EMOJIS) },
+    Adivinanzas: { cab: ['id', 'pregunta', 'respuesta', 'tambien', 'usada'], anchos: [60, 620, 200, 320, 80], filas: filas('a', 'Adivinanzas', BANCO_ADIVINANZAS) },
+    QuePrefieres: { cab: ['id', 'opcion_a', 'opcion_b', 'usada'], anchos: [80, 380, 380, 80], filas: filas('f', 'QuePrefieres', bancoPrefieres_()) },
+    PalabraProhibida: { cab: ['id', 'palabra', 'prohibidas', 'usada'], anchos: [80, 200, 480, 80], filas: filas('x', 'PalabraProhibida', bancoProhibidas_()) },
+    // Los ejemplos solo los usan los bots
+    Basta: { cab: ['id', 'categoria', 'ejemplos', 'usada'], anchos: [80, 260, 760, 80], filas: filas('b', 'Basta', bancoBasta_()) },
     Frases_Host: { cab: ['evento', 'texto'], anchos: [180, 620], filas: BANCO_FRASES },
     Historial: { cab: ['timestamp', 'juego', 'ganador_id', 'detalle', 'sala'], anchos: [160, 160, 120, 620, 80], filas: [] }
   };

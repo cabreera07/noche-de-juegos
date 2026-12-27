@@ -13,7 +13,13 @@
     ojo: { nombre: 'Al Ojo', corto: 'Al Ojo', icono: '🎯', nota: 'Nadie sabe el número: gana el más cercano' },
     cuento: { nombre: 'Puro Cuento', corto: 'Puro Cuento', icono: '🤥', nota: 'Inventen una mentira y descubran la verdad' },
     emojis: { nombre: 'Adivina con Emojis', corto: 'Emojis', icono: '🧩', nota: 'Película, dicho o comida. Gana el más rápido' },
-    adivinanza: { nombre: 'Adivinanzas', corto: 'Adivinanzas', icono: '🦉', nota: 'Las de siempre, contra reloj' }
+    adivinanza: { nombre: 'Adivinanzas', corto: 'Adivinanzas', icono: '🦉', nota: 'Las de siempre, contra reloj' },
+    prefieres: { nombre: '¿Qué prefieres?', corto: '¿Qué prefieres?', icono: '⚖️', nota: 'Dos opciones. Suma quien elija con la mayoría' },
+    prohibida: { nombre: 'Palabra Prohibida', corto: 'Palabra Prohibida', icono: '🚫', nota: 'Describe sin decir las palabras vetadas. Desde 2', minimo: 2 },
+    basta: { nombre: '¡Basta!', corto: '¡Basta!', icono: '✋', nota: 'Una letra, cinco categorías y a correr' }
+  };
+  const PAQUETES = {
+    '': '🎲 General', amigos: '🍻 Amigos', familia: '🏡 Familia', ninos: '🧒 Niños', trabajo: '💼 Trabajo', pareja: '💞 Pareja', fiestas: '🎄 Navidad y Año Nuevo'
   };
 
   const $ = (sel, raiz) => (raiz || document).querySelector(sel);
@@ -90,6 +96,18 @@
       }
     };
     d.showModal();
+  }
+
+  /** Pregunta un texto corto en una ventana propia. Devuelve null si se cancela. */
+  function pedirTexto(titulo, valor, largo) {
+    const d = $('#invitar');
+    d.innerHTML = `<form method="dialog" class="invitar-caja libre"><h2>${esc(titulo)}</h2><input maxlength="${largo}" autocomplete="off" aria-label="${esc(titulo)}" value="${esc(valor)}">
+      <button class="btn btn-principal" value="si">Guardar</button><button class="btn btn-borde" value="no" formnovalidate>Cancelar</button></form>`;
+    d.onclick = (e) => { if (e.target === d) d.close('no'); };
+    d.returnValue = 'no';
+    d.showModal();
+    $('input', d).select();
+    return new Promise((ok) => d.addEventListener('close', () => { const t = $('input', d); ok(d.returnValue === 'si' && t ? t.value.trim() : null); }, { once: true }));
   }
 
   let toastTimer;
@@ -313,7 +331,7 @@
   }
 
   window.NDJ = {
-    cuentaMix, finLectura, JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, numero, versos, sala, qr, enlaceMesa, perderMesa,
+    cuentaMix, finLectura, JUEGOS, PAQUETES, pedirTexto, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, numero, versos, sala, qr, enlaceMesa, perderMesa,
     api: { get, post, crearSync }, pintarConexion, mantenerDespierto
   };
   document.addEventListener('DOMContentLoaded', arrancar);
