@@ -8,7 +8,12 @@
     impostor: { nombre: 'El Impostor', corto: 'El Impostor', icono: '🎭', nota: 'Todos saben la palabra menos uno' },
     locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Pónganle el peor final a la frase' },
     mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas', minimo: 2 },
-    trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj' }
+    trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj' },
+    conoces: { nombre: '¿Qué tanto me conoces?', corto: '¿Me conoces?', icono: '💛', nota: 'Adivinen qué contestaría esa persona' },
+    ojo: { nombre: 'Al Ojo', corto: 'Al Ojo', icono: '🎯', nota: 'Nadie sabe el número: gana el más cercano' },
+    cuento: { nombre: 'Puro Cuento', corto: 'Puro Cuento', icono: '🤥', nota: 'Inventen una mentira y descubran la verdad' },
+    emojis: { nombre: 'Adivina con Emojis', corto: 'Emojis', icono: '🧩', nota: 'Película, dicho o comida. Gana el más rápido' },
+    adivinanza: { nombre: 'Adivinanzas', corto: 'Adivinanzas', icono: '🦉', nota: 'Las de siempre, contra reloj' }
   };
 
   const $ = (sel, raiz) => (raiz || document).querySelector(sel);
@@ -29,7 +34,7 @@
   }
 
   /** Cuándo termina la lectura de remates en la pantalla (0 si no hay). */
-  const finLectura = (r) => (r && r.lectura ? r.lectura.desde + r.lectura.cada * r.respuestas.length : 0);
+  const finLectura = (r) => (r && r.lectura && r.respuestas ? r.lectura.desde + r.lectura.cada * r.respuestas.length : 0);
 
   /** Personas (sin bots) que están jugando, y a qué juegos les alcanza. */
   const personas = (players) => players.filter((p) => p.joined && !p.bot && !p.paused).length;
@@ -37,6 +42,54 @@
   function juegoAlAzar(n, menos) {
     const posibles = Object.keys(JUEGOS).filter((k) => k !== menos && alcanza(k, n));
     return posibles[Math.floor(Math.random() * posibles.length)];
+  }
+
+  /** Adivinanza en versos: en la hoja se separan con /. */
+  const versos = (t) => String(t).split(/\s*\/\s*/).map(esc).join('<br>');
+
+  /** Número con separador de miles; los años van sin separar. */
+  const numero = (n, unidad) => (/^año$/i.test(unidad) ? String(n) : Number(n).toLocaleString('es-GT', { maximumFractionDigits: 2 }));
+
+  // ── Mesa: cada partida tiene su código, y su enlace lo lleva en ?sala= ──
+  const CLAVE_MESA = 'ndj_mesa';
+  const limpiarCodigo = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  const sala = limpiarCodigo(new URLSearchParams(location.search).get('sala'));
+  const enlaceMesa = () => `${location.origin}${location.pathname}?sala=${sala}`;
+  function qr() {
+    try {
+      const q = window.qrcode(0, 'M');
+      q.addData(enlaceMesa());
+      q.make();
+      return q.createSvgTag({ scalable: true, margin: 2 });
+    } catch (e) {
+      return '<p>No cargó el código QR. Usen el enlace o el código de la mesa.</p>';
+    }
+  }
+  /** La última partida abierta en esta pantalla, por si se cerró sin querer. */
+  function mesaReciente() {
+    try { const m = JSON.parse(localStorage.getItem(CLAVE_MESA)); return m && Date.now() - m.t < 12 * 3600000 ? limpiarCodigo(m.sala) : ''; } catch (e) { return ''; }
+  }
+  function recordarMesa(codigo) {
+    try { if (codigo) localStorage.setItem(CLAVE_MESA, JSON.stringify({ sala: codigo, t: Date.now() })); else localStorage.removeItem(CLAVE_MESA); } catch (e) { /* modo privado */ }
+  }
+
+  /** Ventana con el QR y el enlace de esta mesa, para invitar desde cualquier celular. */
+  function invitar() {
+    const d = $('#invitar');
+    d.innerHTML = `<div class="invitar-caja"><h2>Inviten a esta mesa</h2><div class="qr">${qr()}</div>
+      <p class="codigo" aria-label="Código ${sala.split('').join(' ')}">${sala}</p>
+      <button class="btn btn-principal" data-compartir>Compartir enlace</button><button class="btn btn-borde" data-cerrar>Cerrar</button></div>`;
+    d.onclick = async (e) => {
+      if (e.target === d || e.target.closest('[data-cerrar]')) { d.close(); return; }
+      if (!e.target.closest('[data-compartir]')) return;
+      try {
+        if (navigator.share) await navigator.share({ title: 'Noche de Juegos', text: `Entra a mi mesa ${sala}`, url: enlaceMesa() });
+        else { await navigator.clipboard.writeText(enlaceMesa()); d.close(); toast('Enlace copiado.'); }
+      } catch (err) {
+        if (err.name !== 'AbortError') { d.close(); toast(`Copia este enlace: ${enlaceMesa()}`); }
+      }
+    };
+    d.showModal();
   }
 
   let toastTimer;
@@ -77,7 +130,7 @@
   }
 
   function get(params) {
-    const q = new URLSearchParams(Object.assign({}, params, { t: Date.now() }));
+    const q = new URLSearchParams(Object.assign({ sala }, params, { t: Date.now() }));
     return pedir(`${CFG.API_URL}?${q}`);
   }
 
@@ -91,7 +144,7 @@
         datos = await pedir(CFG.API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(cuerpo)
+          body: JSON.stringify(Object.assign({ sala }, cuerpo))
         });
       } catch (e) {
         continue;
@@ -107,7 +160,7 @@
    * Sondeo sin solapamiento: la siguiente petición se agenda cuando termina la anterior.
    * aplicar() descarta respuestas viejas comparando la versión del estado.
    */
-  function crearSync({ params, alCambiar, alConectar }) {
+  function crearSync({ params, alCambiar, alConectar, alPerderMesa }) {
     let version = 0;
     let enVuelo = false;
     let timer = null;
@@ -130,6 +183,7 @@
       let datos = null;
       try {
         datos = await get(params());
+        if (datos.sinMesa) { activo = false; enVuelo = false; alPerderMesa(datos.error); return; }
         if (!datos.ok) throw new Error(datos.error);
         fallos = 0;
         alConectar(true);
@@ -172,37 +226,82 @@
   }
 
   // ── Navegación entre vistas ──
-  function ir(vista) {
-    // En el modo de una sola pantalla, esta página vive dentro de un marco.
+  /** Abre una vista de una mesa. Sin mesa, vuelve a la portada. */
+  function abrir(codigo, vista) {
     const w = window.parent !== window ? window.parent : window;
-    w.history.replaceState(null, '', vista ? `#${vista}` : w.location.pathname + w.location.search);
-    w.location.reload();
+    w.location.href = `${w.location.pathname}${codigo ? `?sala=${codigo}` : ''}${vista ? `#${vista}` : ''}`;
+  }
+
+  /** Portada: abrir una mesa nueva, entrar con un código o volver a la última pantalla. */
+  function prepararEntrada(aviso) {
+    const poner = (texto) => { const a = $('#entrada-aviso'); a.textContent = texto; a.hidden = !texto; };
+    $('#entrada').hidden = false;
+    poner(aviso || '');
+    const previa = mesaReciente();
+    const volver = $('#volver-mesa');
+    volver.hidden = !previa;
+    volver.textContent = `Volver a la pantalla de la mesa ${previa}`;
+    volver.onclick = () => abrir(previa, 'pantalla');
+    const campo = $('#codigo');
+    campo.addEventListener('input', () => { campo.value = limpiarCodigo(campo.value); });
+    $('#form-codigo').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const c = limpiarCodigo(campo.value);
+      if (c.length < 6) { poner('El código tiene 6 letras y números. Pídeselo a quien creó la partida.'); campo.focus(); return; }
+      abrir(c, e.submitter && e.submitter.value === 'pantalla' ? 'pantalla' : 'jugador');
+    });
+    $$('#entrada [data-crear]').forEach((b) => b.addEventListener('click', async () => {
+      const botones = $$('#entrada button');
+      botones.forEach((x) => { x.disabled = true; });
+      poner('Preparando la mesa…');
+      try {
+        const d = await post({ action: 'crear' });
+        // Un servidor anterior a las mesas no devuelve código.
+        if (!d.sala) throw new Error('El servidor todavía no admite varias mesas. Publica la nueva versión de Code.gs.');
+        abrir(d.sala, b.dataset.crear);
+      } catch (e) {
+        poner(e.message);
+        botones.forEach((x) => { x.disabled = false; });
+      }
+    }));
+  }
+
+  /** La mesa del enlace ya no existe: portada con el motivo. */
+  function perderMesa(motivo) {
+    if (mesaReciente() === sala) recordarMesa('');
+    try { sessionStorage.setItem('ndj_aviso', motivo); } catch (e) { /* modo privado */ }
+    abrir('', '');
   }
 
   function arrancar() {
     $$('.cartel-focos').forEach((f) => { f.innerHTML = '<i></i>'.repeat(15); });
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-ir]');
-      if (b) ir(b.dataset.ir);
+      if (b) abrir('', '');
+      if (e.target.closest('[data-invitar]')) invitar();
     });
     // iOS: sin zoom por pellizco ni menús al mantener presionado.
     document.addEventListener('gesturestart', (e) => e.preventDefault());
 
     const configurado = /^https?:\/\//.test(CFG.API_URL);
-    const vista = location.hash.slice(1);
+    // El enlace del QR solo trae la mesa: abre directo el celular.
+    const vista = sala ? location.hash.slice(1) || 'jugador' : '';
+    if (vista === 'pantalla') recordarMesa(sala);
     if (configurado && vista === 'pantalla') { document.documentElement.classList.add('en-pantalla'); $('#host').hidden = false; window.NDJ.host.iniciar(); return; }
     if (configurado && vista === 'jugador') { $('#player').hidden = false; window.NDJ.player.iniciar(); return; }
     if (configurado && vista === 'solo') {
       document.body.className = 'solo';
-      document.body.innerHTML = '<iframe src="?v=p#pantalla" title="Pantalla principal" allow="autoplay; screen-wake-lock"></iframe><iframe src="?v=j#jugador" title="Tu celular"></iframe>';
+      document.body.innerHTML = `<iframe src="?v=p&sala=${sala}#pantalla" title="Pantalla principal" allow="autoplay; screen-wake-lock"></iframe><iframe src="?v=j&sala=${sala}#jugador" title="Tu celular"></iframe>`;
       return;
     }
-    $('#entrada').hidden = false;
+    let aviso = '';
+    try { aviso = sessionStorage.getItem('ndj_aviso') || ''; sessionStorage.removeItem('ndj_aviso'); } catch (e) { /* modo privado */ }
+    prepararEntrada(aviso);
     if (!configurado) {
       const a = $('#entrada-aviso');
       a.textContent = 'Falta conectar la hoja: pega la URL de tu aplicación web en js/config.js. Los pasos están en README.md.';
       a.hidden = false;
-      $$('#entrada [data-ir]').forEach((b) => { b.disabled = true; });
+      $$('#entrada button').forEach((b) => { b.disabled = true; });
     }
   }
 
@@ -214,7 +313,7 @@
   }
 
   window.NDJ = {
-    cuentaMix, finLectura, JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, ir,
+    cuentaMix, finLectura, JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, numero, versos, sala, qr, enlaceMesa, perderMesa,
     api: { get, post, crearSync }, pintarConexion, mantenerDespierto
   };
   document.addEventListener('DOMContentLoaded', arrancar);

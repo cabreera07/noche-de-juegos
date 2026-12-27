@@ -405,3 +405,84 @@ mark { background: none; color: var(--acento); }
 .decidiendo .mando { bottom: 0; padding-bottom: calc(.7rem + env(safe-area-inset-bottom)); }
 .player::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 90px; pointer-events: none; opacity: 0; transition: opacity .2s; background: linear-gradient(transparent, var(--noche) 85%); }
 .player.hay-mas.decidiendo::after { opacity: 1; }
+
+/* Mesas: código, QR e invitación */
+.form-codigo { display: grid; gap: .7rem; align-content: start; }
+.form-codigo label, .form-codigo > p { font-weight: 700; font-size: 1.15rem; }
+.form-codigo input { width: 100%; min-height: 62px; text-align: center; text-transform: uppercase; letter-spacing: .25em; font: 400 1.9rem var(--cartel); color: #141a33; background: var(--tinta); border: 0; border-radius: 16px; }
+.form-codigo input::placeholder { color: #69708f; letter-spacing: 0; text-transform: none; }
+.codigo { font: 400 clamp(2.6rem, 5vw, 4.6rem)/1 var(--cartel); letter-spacing: .14em; margin-right: -.14em; color: var(--ambar); }
+.mesa-codigo { color: var(--suave); white-space: nowrap; margin-right: .4rem; }
+.mesa-codigo b { color: var(--tinta); letter-spacing: .08em; }
+.f-LOBBY .codigo { margin-top: -.2rem; }
+.invitar { width: min(92vw, 420px); max-height: 94dvh; overflow: auto; padding: 1.4rem; border: 0; border-radius: 26px; background: #131a33; color: var(--tinta); }
+.invitar::backdrop { background: rgba(5, 8, 18, .8); }
+.invitar-caja { display: grid; gap: .9rem; justify-items: center; text-align: center; }
+.invitar-caja h2 { font: 400 1.7rem/1.1 var(--cartel); }
+.invitar-caja .btn { width: 100%; }
+.invitar-caja .qr { width: min(100%, 44dvh); }
+
+/* Ocho juegos en dos columnas */
+.lista-juegos { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+.lista-juegos .juego { padding-inline: .8rem; gap: .7rem; }
+.lista-juegos .juego strong { font-size: clamp(1rem, 1.45vw, 1.3rem); }
+.lista-juegos .juego small { font-size: .85rem; line-height: 1.25; display: block; }
+
+/* ¿Me conoces?, Al Ojo y Puro Cuento */
+.g-conoces { --acento: #f08bf0; }
+.g-ojo { --acento: #ff9b54; }
+.g-cuento { --acento: #c4e84f; }
+.frase-media { font-size: clamp(1.8rem, 4.1vw, 4rem); max-width: 26ch; }
+.tema-persona { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .5rem; color: var(--suave); font-size: clamp(1.1rem, 1.9vw, 1.6rem); }
+.numero-real { display: flex; align-items: baseline; gap: .8rem; color: var(--suave); font-size: clamp(1.3rem, 2.4vw, 2.2rem); }
+.numero-real strong { font: 400 clamp(3.4rem, 9vw, 8rem)/1 var(--cartel); color: var(--acento); animation: sello .5s cubic-bezier(.2, 1.4, .4, 1); }
+.calculos { list-style: none; padding: 0; display: grid; gap: .4rem; width: min(100%, 44rem); font-size: clamp(1.05rem, 1.8vw, 1.5rem); }
+.calculos li { display: grid; grid-template-columns: auto 1fr auto 3.4em; gap: .7rem; align-items: center; padding: .35rem 1rem; border-radius: 12px; background: var(--panel); text-align: left; }
+.calculos li.suma { background: color-mix(in srgb, var(--c) 26%, transparent); }
+.calculos strong { font-variant-numeric: tabular-nums; }
+.calculos em { font: 400 1.1em/1 var(--cartel); color: var(--c); text-align: right; }
+.carta footer { flex-wrap: wrap; }
+.libre { display: grid; gap: .8rem; }
+.libre label { color: var(--suave); text-align: center; }
+.libre input { width: 100%; min-height: 66px; padding: 0 1rem; text-align: center; font: 700 1.5rem var(--texto); color: #141a33; background: var(--tinta); border: 0; border-radius: 16px; }
+@media (max-width: 420px) { .lista-juegos { grid-template-columns: 1fr; } }
+.cartas.inventos .carta { flex-basis: clamp(190px, 23vw, 320px); }
+.inventos footer { font-size: .9em; }
+
+/* Emojis y Adivinanzas */
+.g-emojis { --acento: #ffd84d; }
+.g-adivinanza { --acento: #6fb4ff; }
+.emojis { font-size: clamp(3.6rem, 13vw, 11rem); line-height: 1.15; text-align: center; }
+.verso { text-wrap: wrap; }
+.ayuda { min-height: 1.4em; font: 700 clamp(1.2rem, 2.6vw, 2.4rem)/1.4 ui-monospace, Consolas, monospace; color: var(--acento); white-space: pre-wrap; text-align: center; }
+.respuesta-real { font: 400 clamp(2rem, 5.4vw, 5rem)/1.08 var(--cartel); color: var(--acento); max-width: 24ch; text-wrap: balance; animation: sello .5s cubic-bezier(.2, 1.4, .4, 1); }
+
+/* Resultados y mesa en el celular: sirven a quien juega a distancia o sin pantalla */
+.mi-resultado { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+.mi-resultado strong { font: 400 2.8rem/1 var(--cartel); }
+.mi-resultado p { color: var(--suave); }
+.mi-resultado b { color: var(--tinta); font-size: 1.15rem; }
+.escena-movil { display: flex; flex-direction: column; align-items: center; gap: .9rem; text-align: center; padding: 1.1rem .8rem; border-radius: 22px; background: var(--panel); min-width: 0; }
+.escena-movil .frase { font-size: 1.6rem; max-width: 100%; }
+.escena-movil.lectura { min-height: 320px; justify-content: center; }
+.escena-movil .dos, .escena-movil .podio-escena { grid-template-columns: 1fr; gap: 1.2rem; }
+.escena-movil .opciones { gap: .5rem; }
+.escena-movil .opcion { font-size: 1rem; padding: .6rem .7rem; min-height: 60px; gap: .5rem; overflow-wrap: anywhere; min-width: 0; }
+.escena-movil .opcion.correcta { box-shadow: none; }
+.escena-movil .cartas .carta { flex: 1 1 100%; min-height: 0; animation: none; }
+.escena-movil .calculos li { padding-inline: .6rem; gap: .5rem; grid-template-columns: auto minmax(0, 1fr) auto 3em; }
+.escena-movil .calculos span { overflow: hidden; text-overflow: ellipsis; }
+.escena-movil .autor-frase { flex-wrap: wrap; justify-content: center; }
+.escena-movil .fila-barra { grid-template-columns: 7.5rem 1fr 1.6rem; gap: .6rem; }
+.escena-movil .e0 .bloque { height: 150px; } .escena-movil .e1 .bloque { height: 110px; } .escena-movil .e2 .bloque { height: 80px; }
+.escena-movil .tema [data-auto] { display: none; }
+.en-mesa { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
+.en-mesa .ficha { font-size: .95rem; padding: .25em .7em; }
+.en-mix { display: flex; flex-wrap: wrap; gap: .4rem; }
+.en-mix p { flex: 1 0 100%; }
+.en-mix button { flex: 1 1 17%; min-height: 48px; font-size: 1.4rem; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 2px var(--ambar); }
+.en-mix button[aria-pressed="false"] { opacity: .35; filter: grayscale(1); box-shadow: none; }
+.libre .error { text-align: center; min-height: 1.4em; margin: -.3rem 0; }
+.player-main .turnos li { padding: .35rem .7rem; font-size: 1rem; }
+.form-codigo input { letter-spacing: .16em; }
+.escena-movil .carta footer { font-size: .85rem; }

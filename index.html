@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Noche de Juegos</title>
-  <meta name="description" content="Cinco juegos de fiesta: una pantalla para todos y cada quien con su celular.">
+  <meta name="description" content="Diez juegos de fiesta para jugar juntos o a distancia, cada quien con su celular.">
   <meta name="theme-color" content="#0b1020">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Lexend:wght@400;500;700&display=swap">
-  <link rel="stylesheet" href="css/styles.css?v=9">
+  <link rel="stylesheet" href="css/styles.css?v=10">
 </head>
 <body>
 
@@ -22,14 +22,24 @@
     <div class="cartel">
       <div class="cartel-focos" aria-hidden="true"></div>
       <h1>Noche de Juegos</h1>
-      <p>De 1 a 10 personas. Una pantalla para todos y un celular por persona.</p>
+      <p>De 1 a 10 personas, juntas o a distancia. Cada quien con su celular.</p>
     </div>
     <div class="entrada-opciones">
-      <button class="btn btn-principal" data-ir="jugador">Entrar como jugador<small>En tu celular</small></button>
-      <button class="btn btn-borde" data-ir="pantalla">Pantalla principal<small>iPad, TV o laptop</small></button>
+      <form id="form-codigo" class="form-codigo" novalidate>
+        <label for="codigo">¿Ya hay una partida?</label>
+        <input id="codigo" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Código" aria-describedby="entrada-aviso">
+        <button class="btn btn-principal">Entrar a jugar</button>
+        <button class="btn-texto" value="pantalla">Usar este aparato como pantalla</button>
+      </form>
+      <div class="form-codigo">
+        <p>¿Van a empezar una?</p>
+        <button class="btn btn-borde" data-crear="pantalla">📺 Con pantalla principal<small>Este aparato es la TV, iPad o laptop</small></button>
+        <button class="btn btn-borde" data-crear="jugador">📱 Solo con celulares<small>A distancia o sin pantalla</small></button>
+        <button id="volver-mesa" class="btn-texto" type="button" hidden></button>
+      </div>
     </div>
-    <button class="btn-texto solo-boton" data-ir="solo">Jugar yo contra los bots en esta computadora</button>
-    <p id="entrada-aviso" class="aviso" hidden></p>
+    <button class="btn-texto solo-boton" data-crear="solo">Jugar yo contra los bots en esta computadora</button>
+    <p id="entrada-aviso" class="aviso" role="status" hidden></p>
   </main>
 
   <!-- Pantalla principal -->
@@ -37,6 +47,7 @@
     <header class="barra">
       <div id="marcador" class="marcador" aria-label="Marcador"></div>
       <div class="barra-lado">
+        <span id="mesa-codigo" class="mesa-codigo"></span>
         <button id="btn-tactil" class="btn-icono" aria-pressed="false" title="Controles en esta pantalla" aria-label="Controles en esta pantalla">🎮</button>
         <button id="btn-musica" class="btn-icono" aria-pressed="true" title="Música" aria-label="Música">🎵</button>
         <button id="btn-voces" class="btn-icono" aria-pressed="true" title="Voces" aria-label="Voces">🎙️</button>
@@ -49,7 +60,6 @@
       <p id="quien-controla" class="quien-controla" hidden></p>
       <div id="controles" class="controles"></div>
     </footer>
-    <div id="flotantes" class="flotantes" aria-hidden="true"></div>
     <canvas id="confeti" class="confeti" aria-hidden="true"></canvas>
     <div id="telon" class="telon">
       <div class="cartel">
@@ -76,15 +86,18 @@
     <div id="panel" class="panel" role="dialog" aria-modal="true" aria-label="Control de la partida" hidden></div>
   </div>
 
+  <div id="flotantes" class="flotantes" aria-hidden="true"></div>
+  <dialog id="invitar" class="invitar" aria-label="Invitar a esta mesa"></dialog>
   <div id="toast" class="toast" role="alert" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
-  <script src="js/config.js?v=9" defer></script>
-  <script src="js/api.js?v=9" defer></script>
-  <script src="js/audio.js?v=9" defer></script>
-  <script src="js/director.js?v=9" defer></script>
-  <script src="js/host.js?v=9" defer></script>
-  <script src="js/mando.js?v=9" defer></script>
-  <script src="js/player.js?v=9" defer></script>
+  <script src="js/config.js?v=10" defer></script>
+  <script src="js/api.js?v=10" defer></script>
+  <script src="js/audio.js?v=10" defer></script>
+  <script src="js/director.js?v=10" defer></script>
+  <script src="js/escenas.js?v=10" defer></script>
+  <script src="js/host.js?v=10" defer></script>
+  <script src="js/mando.js?v=10" defer></script>
+  <script src="js/player.js?v=10" defer></script>
 </body>
 </html>

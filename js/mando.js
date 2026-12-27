@@ -11,6 +11,8 @@
   let anterior = '';
   let rondas = 2;             // por juego
   try { rondas = Number(localStorage.getItem('ndj_rondas')) || 2; } catch (e) { /* modo privado */ }
+  let fuera = [];              // juegos que no entran en el mix
+  try { fuera = JSON.parse(localStorage.getItem('ndj_fuera')) || []; } catch (e) { /* modo privado */ }
   let confirmar = { cmd: '', hasta: 0 };
 
   const jugador = (id) => S.players.find((p) => p.id === id) || { nombre: '¿?', avatar: '❔' };
@@ -28,7 +30,7 @@
     if (S.phase === 'ROLES') return 'Pasar a votación';
     if (S.phase === 'READY') return 'Empezar sin esperar';
     if (S.phase === 'ACTING') return 'Terminar turno';
-    if (S.phase === 'PICKING') return n ? `Votar ya (${cuantos})` : 'Pasar a votación';
+    if (S.phase === 'PICKING' || S.phase === 'WRITING') return n ? `Votar ya (${cuantos})` : 'Pasar a votación';
     return n ? `Revelar ya (${cuantos})` : 'Revelar';
   }
 
@@ -61,18 +63,22 @@
     return '';
   }
 
+  const delMix = (n) => Object.keys(JUEGOS).filter((k) => alcanza(k, n) && !fuera.includes(k));
+
   /** Lista de juegos en el celular de quien tiene el control. */
   function lobby(estado) {
     const n = personas(estado.players);
-    const enMix = Object.keys(JUEGOS).filter((k) => alcanza(k, n)).length;
+    const enMix = delMix(n).length;
     return `<div class="elige"><h2>Elige un juego</h2>
       <p class="nota">${n === 1 ? 'Solo estás tú.' : `Hay ${n} personas.`}${n < 3 ? ' Los bots completan la mesa.' : ''}</p>
       <div class="rondas" role="group" aria-label="Rondas por juego"><span>Rondas por juego</span>${[1, 2, 3, 5].map((x) => `<button data-mando="rondas" data-n="${x}" aria-pressed="${x === rondas}">${x}</button>`).join('')}</div>
-      <button class="juego mix" data-mando="mix" ${n && !ocupado ? '' : 'disabled'}><span>🎉</span><div><strong>Mix de juegos</strong><small>${ocupado === 'mix' ? 'Preparando la ronda' : `${enMix * rondas} rondas alternando ${enMix} juegos, la última vale doble`}</small></div></button>
+      <button class="juego mix" data-mando="mix" ${n && enMix > 1 && !ocupado ? '' : 'disabled'}><span>🎉</span><div><strong>Mix de juegos</strong><small>${ocupado === 'mix' ? 'Preparando la ronda' : enMix < 2 ? 'Elige al menos 2 juegos' : `${enMix * rondas} rondas alternando ${enMix} juegos, la última vale doble`}</small></div></button>
+      <div class="en-mix" role="group" aria-label="Juegos del mix"><p class="nota">Toca para quitar o poner juegos en el mix:</p>${Object.keys(JUEGOS).map((k) => `<button data-mando="enmix" data-juego="${k}" aria-pressed="${!fuera.includes(k) && alcanza(k, n)}" aria-label="${esc(JUEGOS[k].corto)}" title="${esc(JUEGOS[k].corto)}" ${alcanza(k, n) ? '' : 'disabled'}>${JUEGOS[k].icono}</button>`).join('')}</div>
       <p class="nota">O juega uno solo:</p>
       ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-mando="start" data-juego="${k}" ${alcanza(k, n) && !ocupado ? '' : 'disabled'}>
         <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].corto)}</strong><small>${ocupado === `start:${k}` ? 'Preparando la ronda' : esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
-      ${boton('sorpresa', '🎲 Que decida la suerte', 'btn-borde', n ? '' : 'disabled')}</div>`;
+      ${boton('sorpresa', '🎲 Que decida la suerte', 'btn-borde', n ? '' : 'disabled')}
+      <button class="btn btn-chico btn-borde" data-invitar>📲 Invitar a más personas</button></div>`;
   }
 
   function hoja() {
@@ -91,14 +97,14 @@
     return `<div class="panel-caja"><header><h2>Control</h2><button class="btn btn-chico btn-borde" data-mando="cerrar">Cerrar</button></header>
       <section><h3>Partida</h3><div class="panel-botones">${partida}</div></section>
       ${actores.length ? `<section><h3>Que actúe otra persona</h3><div class="panel-botones">${actores.map((id) => boton('setActor', `${esc(jugador(id).avatar)} ${esc(jugador(id).nombre)}`, 'btn-borde', `data-actor="${esc(id)}"`)).join('')}</div></section>` : ''}
-      <section><h3>Sonido de la pantalla</h3><div class="panel-botones">${interruptor('musica', '🎵 Música')}${interruptor('voces', '🎙️ Voces')}</div>
+      ${!S.pantalla ? '' : `<section><h3>Sonido de la pantalla</h3><div class="panel-botones">${interruptor('musica', '🎵 Música')}${interruptor('voces', '🎙️ Voces')}</div>
         <div class="volumen"><button class="btn btn-chico btn-borde" data-mando="sonido" data-que="volumen" data-paso="-1" aria-label="Bajar volumen" ${m.sonido.volumen < 1 || ocupado ? 'disabled' : ''}>−</button>
           <span>Volumen ${m.sonido.volumen * 25}%</span>
-          <button class="btn btn-chico btn-borde" data-mando="sonido" data-que="volumen" data-paso="1" aria-label="Subir volumen" ${m.sonido.volumen > 3 || ocupado ? 'disabled' : ''}>+</button></div></section>
+          <button class="btn btn-chico btn-borde" data-mando="sonido" data-que="volumen" data-paso="1" aria-label="Subir volumen" ${m.sonido.volumen > 3 || ocupado ? 'disabled' : ''}>+</button></div></section>`}
       <section><h3>Jugadores</h3><ul class="panel-mesa">${mesa.map((p) => `<li><span>${esc(p.avatar)} ${esc(p.nombre)}${p.id === yo ? ' (tú)' : ''}<small>${p.paused ? 'En pausa' : p.online ? '' : 'Sin conexión'}</small></span>
         <button class="btn-texto" data-mando="toggle" data-target="${esc(p.id)}" ${ocupado ? 'disabled' : ''}>${p.paused ? 'Incluir' : 'Pausar'}</button>
         ${p.bot || p.id === yo ? '' : `<button class="btn-texto" data-mando="ceder" data-target="${esc(p.id)}" ${ocupado || !p.online ? 'disabled' : ''}>Dar control</button>`}</li>`).join('')}</ul></section>
-      <section class="panel-botones"><button class="btn btn-chico btn-borde" data-accion="cambiar">Cambiar mi nombre</button>${boton('reset', 'Reiniciar partida')}</section></div>`;
+      <section class="panel-botones"><button class="btn btn-chico btn-borde" data-invitar>📲 Invitar</button><button class="btn btn-chico btn-borde" data-accion="cambiar">Cambiar mi nombre</button>${boton('reset', 'Reiniciar partida')}</section></div>`;
   }
 
   function poner(el, html) {
@@ -153,6 +159,13 @@
       enlace.repintar();
       return;
     }
+    if (cmd === 'enmix') {
+      const k = b.dataset.juego;
+      fuera = fuera.includes(k) ? fuera.filter((x) => x !== k) : fuera.concat(k);
+      try { localStorage.setItem('ndj_fuera', JSON.stringify(fuera)); } catch (e) { /* modo privado */ }
+      enlace.repintar();
+      return;
+    }
     if (cmd === 'tomar') { mandar(cmd, { action: 'tomarControl' }); return; }
 
     const jugando = !['LOBBY', 'PODIUM', 'REVEAL'].includes(S.phase);
@@ -171,7 +184,7 @@
       anterior = game;
       mandar(`start:${game}`, orden('start', { game, rondas }), true);
     } else if (cmd === 'mix') {
-      mandar(cmd, orden(cmd, { rondas }), true);
+      mandar(cmd, orden(cmd, { rondas, juegos: delMix(personas(S.players)) }), true);
     } else if (cmd === 'sonido') {
       const que = b.dataset.que;
       const s = S.mando.sonido;

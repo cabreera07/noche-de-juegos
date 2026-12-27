@@ -2,10 +2,9 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, api, audio, director, cuentaMix, finLectura } = window.NDJ;
-  const MEDALLAS = ['🥇', '🥈', '🥉'];
+  const { JUEGOS, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, toast, ahora, api, audio, director, cuentaMix, finLectura, sala, qr, enlaceMesa, perderMesa } = window.NDJ;
   // Cada juego tiene su música; con dos pistas se alternan.
-  const PISTAS = { inicio: ['inicio'], mas: ['mas', 'mas_2'], impostor: ['impostor', 'impostor_2'], locas: ['locas'], mimica: ['mimica'], trivia: ['trivia'] };
+  const PISTAS = { inicio: ['inicio'], mas: ['mas', 'mas_2'], impostor: ['impostor', 'impostor_2'], locas: ['locas'], mimica: ['mimica'], trivia: ['trivia'], conoces: ['mas_2'], ojo: ['trivia'], cuento: ['locas'], emojis: ['mas'], adivinanza: ['trivia'] };
 
   let S = null;              // último estado recibido
   let sync = null;
@@ -31,14 +30,8 @@
   try { tactil = localStorage.getItem('ndj_tactil') === '1'; } catch (e) { /* modo privado */ }
 
   // ── Utilidades ──
-  const jugador = (id) => S.players.find((p) => p.id === id) || { id, nombre: '¿?', avatar: '❔', audio: '', puntos: 0 };
-  const color = (id) => `var(--j${Math.max(0, S.players.findIndex((p) => p.id === id)) % 10})`;
-  const nombres = (ids) => {
-    const n = ids.map((id) => jugador(id).nombre);
-    return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}`;
-  };
-  const orden = () => S.players.filter((p) => p.joined || p.puntos).sort((a, b) => b.puntos - a.puntos);
-  const ficha = (id, extra = '') => `<span class="ficha" style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b>${esc(jugador(id).nombre)}${extra}</span>`;
+  const escenas = window.NDJ.crearEscenas();
+  const { jugador, color, nombres, orden, lectura, ESCENAS, escenaPodio } = escenas;
   const clave = (s) => `${s.rid}:${s.phase}`;
 
   function subtitulo(texto) {
@@ -139,6 +132,7 @@
     const cuantos = `(${faltan === 1 ? 'falta' : 'faltan'} ${faltan})`;
     const etiqueta = {
       ROLES: 'Pasar a votación', READY: 'Empezar sin esperar', ACTING: 'Terminar turno',
+      WRITING: faltan ? `Votar ya ${cuantos}` : 'Pasar a votación',
       PICKING: faltan ? `Votar ya ${cuantos}` : 'Pasar a votación',
       VOTING: faltan ? `Revelar ya ${cuantos}` : 'Revelar',
       ANSWERING: faltan ? `Revelar ya ${cuantos}` : 'Revelar'
@@ -163,11 +157,10 @@
   }
 
   // ── Escenas ──
-  const cabecera = (r) => `<div class="tema"><span>${JUEGOS[S.game].icono} ${esc(JUEGOS[S.game].corto)}</span>${r && r.categoria ? `<span class="categoria">${esc(r.categoria)}</span>` : ''}${S.plan && S.plan.total > 1 ? `<span class="ronda-n ${S.plan.doble ? 'doble' : ''}">${S.plan.doble ? '🔥 Última ronda: puntos dobles' : S.plan.sigue ? `Ronda ${S.plan.n} de ${S.plan.total}` : 'Última ronda'}</span>` : ''}</div>`;
   /** Al ver el resultado de un mix, adelanta qué juego viene. */
   const sigue = () => (S.phase === 'REVEAL' && S.plan && S.plan.mix ? `<p class="sigue">${S.plan.sigue ? `Sigue: ${JUEGOS[S.plan.sigue].icono} <b>${esc(JUEGOS[S.plan.sigue].corto)}</b>${S.plan.sigueDoble ? ' con puntos dobles 🔥' : ''}` : 'Sigue: 🏆 <b>el podio</b>'}<span data-auto></span></p>` : '');
   /** A quién se espera. Se llena aparte para no redibujar la escena con cada respuesta. */
-  const esperaVotos = () => (['VOTING', 'PICKING'].includes(S.phase) && !lectura() ? '<p class="faltan" data-faltan></p>' : '');
+  const esperaVotos = () => (['VOTING', 'PICKING', 'WRITING'].includes(S.phase) && !lectura() ? '<p class="faltan" data-faltan></p>' : '');
   function pintarFaltan() {
     const el = $('[data-faltan]');
     if (!el || !S.r) return;
@@ -194,43 +187,6 @@
       if (c.offsetHeight * s <= alto) break;
     }
   }
-  const reloj = () => '<div class="reloj" hidden><strong></strong><div class="focos" aria-hidden="true"></div></div>';
-
-  function barras(conteo, destacados) {
-    const max = Math.max(1, ...Object.values(conteo));
-    const todos = Object.keys(conteo).sort((a, b) => conteo[b] - conteo[a]);
-    // Con mesa grande, quien no recibió votos solo quita espacio.
-    const ids = todos.length > 5 ? todos.filter((id) => conteo[id]) : todos;
-    return `<div class="barras">${ids.map((id, i) => `
-      <div class="fila-barra ${destacados.includes(id) ? 'top' : ''}" style="--c:${color(id)};--w:${(conteo[id] / max) * 100}%;--i:${i}">
-        <span class="fila-nombre">${esc(jugador(id).avatar)} ${esc(jugador(id).nombre)}</span>
-        <span class="fila-pista"><i></i></span><strong>${conteo[id]}</strong>
-      </div>`).join('')}</div>`;
-  }
-  function premios(puntos) {
-    const ids = Object.keys(puntos).sort((a, b) => puntos[b] - puntos[a]);
-    if (ids.length > 4) {
-      // Muchos ganadores: se agrupan por puntos y se ven solo las caras.
-      const grupos = [...new Set(ids.map((id) => puntos[id]))];
-      return `<div class="premios">${grupos.map((n) => `<span class="ficha grupo"><em>+${n}</em>${ids.filter((id) => puntos[id] === n).map((id) => `<b title="${esc(jugador(id).nombre)}" style="--c:${color(id)}">${esc(jugador(id).avatar)}</b>`).join('')}</span>`).join('')}</div>`;
-    }
-    return ids.length ? `<div class="premios">${ids.map((id) => ficha(id, ` <em>+${puntos[id]}</em>`)).join('')}</div>` : '';
-  }
-
-  /** Orden para hablar; la pista de cada bot aparece cuando le toca. */
-  function turnos(r) {
-    return `<ol class="turnos">${r.orden.map((id) => `<li style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b><span>${esc(jugador(id).nombre)}</span>
-      ${r.pistas[id] ? `<q>${esc(r.pistas[id])}</q>` : ''}</li>`).join('')}</ol>`;
-  }
-
-  /** Qué remate se está leyendo: primero la frase con el hueco y luego su final. Null si no toca leer. */
-  function lectura() {
-    const r = S && S.r;
-    if (!r || S.phase !== 'VOTING' || ahora() >= finLectura(r)) return null;
-    const t = Math.max(0, ahora() - r.lectura.desde);
-    const i = Math.min(r.respuestas.length - 1, Math.floor(t / r.lectura.cada));
-    return { i, remate: t - i * r.lectura.cada > 1100 };
-  }
   function leer() {
     if (!S || !mostrado || !S.r || !S.r.lectura || S.phase !== 'VOTING') return;
     const l = lectura();
@@ -242,79 +198,6 @@
     pintar();
   }
 
-  const ESCENAS = {
-    mas(r) {
-      const frase = `¿Quién es más probable que ${esc(r.pregunta)}?`;
-      if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase">${frase}</h2><p class="pista">Voten en su celular. Nadie verá su voto.</p>`;
-      return `${cabecera(r)}<h2 class="frase frase-chica">${frase}</h2>${barras(r.res.conteo, r.res.top)}
-        ${r.res.top.length ? premios(r.res.puntos) : '<p class="pista">Nadie votó esta vez.</p>'}`;
-    },
-    impostor(r) {
-      if (S.phase === 'ROLES') return `${cabecera(r)}<h2 class="frase">Empieza ${esc(jugador(r.orden[0]).nombre)}</h2>${turnos(r)}${reloj()}
-        <p class="pista">Miren su rol en el celular. En este orden, cada quien dice una pista corta.</p>`;
-      if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase gigante">¿Quién es el impostor?</h2>${Object.keys(r.pistas).length ? turnos(r) : ''}<p class="pista">Acusen desde su celular.</p>`;
-      const x = r.res;
-      const titulo = x.anulada ? 'Nadie votó' : x.expulsado ? `Acusaron a ${esc(jugador(x.expulsado).nombre)}` : 'Hubo empate';
-      const veredicto = x.anulada ? 'Ronda sin puntos' : x.atrapado ? '¡Era el impostor!' : x.expulsado ? 'Y era inocente' : 'El impostor se escapa';
-      return `${cabecera(r)}<div class="dos"><div class="veredicto ${x.atrapado ? 'bien' : 'mal'}">
-          <div class="cara-grande" style="--c:${color(x.impostor)}">${esc(jugador(x.impostor).avatar)}</div>
-          <p>${titulo}</p><h2>${veredicto}</h2>
-          <p>El impostor: <b>${esc(jugador(x.impostor).nombre)}</b><br>La palabra: <b>${esc(x.palabra)}</b></p>
-        </div>${barras(x.conteo, x.top)}</div>${premios(x.puntos)}`;
-    },
-    locas(r) {
-      if (S.phase === 'PICKING') return `${cabecera(r)}<h2 class="frase">${completar(r.pregunta)}</h2><p class="pista">Elijan una carta en su celular.</p>`;
-      const l = lectura();
-      if (l) return `${cabecera(r)}<h2 class="frase ${l.remate ? 'remata' : ''}">${completar(r.pregunta, l.remate ? r.respuestas[l.i] : '')}</h2>
-        <p class="puntos-lectura" aria-label="Final ${l.i + 1} de ${r.respuestas.length}">${r.respuestas.map((_, i) => `<i class="${i <= l.i ? 'on' : ''}"></i>`).join('')}</p>`;
-      if (S.phase === 'VOTING') return `${cabecera(r)}<h2 class="frase frase-chica">${completar(r.pregunta)}</h2>
-        <div class="cartas">${r.respuestas.map((t, i) => `<div class="carta" style="--i:${i}">${esc(t)}</div>`).join('')}</div>`;
-      const max = Math.max(1, ...r.res.respuestas.map((x) => x.votos));
-      const [mejor, ...resto] = r.res.respuestas;
-      const otras = resto.length > 5 ? resto.filter((x) => x.votos).slice(0, 5) : resto;
-      // Con un solo ganador, su frase completa se luce; con empate se muestran todas por igual.
-      if (mejor && mejor.votos && !(otras[0] && otras[0].votos === mejor.votos)) return `${cabecera(r)}<h2 class="frase remata">${completar(r.pregunta, mejor.texto)}</h2>
-        <p class="autor-frase">${ficha(mejor.id, ` <em>+${r.res.puntos[mejor.id]}</em>`)} <span>${mejor.votos} ${mejor.votos === 1 ? 'voto' : 'votos'}</span></p>
-        <div class="cartas otras">${otras.map((x, i) => `<div class="carta autor" style="--i:${i};--c:${color(x.id)}">${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos}</strong></footer></div>`).join('')}</div>`;
-      return `${cabecera(r)}<h2 class="frase frase-chica">${completar(r.pregunta)}</h2>
-        <div class="cartas">${r.res.respuestas.map((x, i) => `<div class="carta autor ${x.votos === max ? 'top' : ''}" style="--i:${i};--c:${color(x.id)}">
-          ${esc(x.texto)}<footer><span>${esc(jugador(x.id).avatar)} ${esc(jugador(x.id).nombre)}</span><strong>${x.votos} ${x.votos === 1 ? 'voto' : 'votos'}</strong></footer></div>`).join('')
-          || '<p class="pista">Nadie eligió carta a tiempo.</p>'}</div>`;
-    },
-    mimica(r) {
-      const a = jugador(r.actor);
-      const cara = `<div class="cara-grande" style="--c:${color(r.actor)}">${esc(a.avatar)}</div>`;
-      if (S.phase === 'READY') return `${cabecera()}${cara}<h2 class="frase">Actúa ${esc(a.nombre)}</h2>
-        <p class="pista">El turno empieza cuando toque «¡Estoy listo!» en su celular.</p>
-        <div class="elegir"><span>Cambiar actor</span>${r.jugadores.filter((id) => id !== r.actor).map((id) => `<button class="ficha" data-actor="${esc(id)}" style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b>${esc(jugador(id).nombre)}</button>`).join('')}</div>`;
-      if (S.phase === 'ACTING') return `${cabecera()}<h2 class="frase frase-chica">${esc(a.avatar)} ${esc(a.nombre)} está actuando</h2>
-        <div class="conteo"><strong data-vivo="aciertos">${r.aciertos}</strong><span>aciertos</span></div>${reloj()}`;
-      const n = r.res.palabras.length;
-      return `${cabecera()}${cara}<h2 class="frase">${esc(a.nombre)}: ${n} ${n === 1 ? 'palabra' : 'palabras'}</h2>
-        ${n ? `<div class="premios">${r.res.palabras.map((w) => `<span class="ficha">${esc(w)}</span>`).join('')}</div>` : '<p class="pista">Ni una. Valió la intención.</p>'}${premios(r.res.puntos)}`;
-    },
-    trivia(r) {
-      const fin = S.phase === 'REVEAL';
-      const quienes = (l) => (fin ? Object.keys(r.res.votos).filter((id) => r.res.votos[id] === l).map((id) => `<b title="${esc(jugador(id).nombre)}">${esc(jugador(id).avatar)}</b>`).join('') : '');
-      return `${cabecera(r)}<h2 class="frase ${fin ? 'frase-chica' : ''}">${esc(r.pregunta)}</h2>
-        <div class="opciones">${['A', 'B', 'C', 'D'].map((l) => `<div class="opcion op-${l} ${fin ? (l === r.res.correcta ? 'correcta' : 'apagada') : ''}">
-          <strong>${l}</strong><span>${esc(r.opciones[l])}</span><i>${quienes(l)}</i></div>`).join('')}</div>
-        ${fin ? (r.res.rapido ? `<p class="pista">⚡ ${esc(jugador(r.res.rapido).nombre)} contestó primero y suma ${S.plan && S.plan.doble ? 100 : 50} extra.</p>${premios(r.res.puntos)}` : '<p class="pista">Nadie acertó.</p>') : reloj()}`;
-    }
-  };
-
-  function enlaceJugador() { return `${location.origin}${location.pathname}#jugador`; }
-  function qr() {
-    try {
-      const q = window.qrcode(0, 'M');
-      q.addData(enlaceJugador());
-      q.make();
-      return q.createSvgTag({ scalable: true, margin: 2 });
-    } catch (e) {
-      return '<p>No cargó el código QR. Escriban la dirección de abajo.</p>';
-    }
-  }
-
   function escenaLobby() {
     const n = personas(S.players);
     const c = control();
@@ -322,34 +205,18 @@
     const nota = n ? (n < 3 ? 'Si son menos de 3, los bots completan la mesa.' : 'Uno solo, o un 🎉 mix de todos con podio al final.') : 'Quien entre primero maneja la partida desde su celular.';
     return `<div class="lobby">
       <div class="lobby-qr"><div class="qr">${qr()}</div>
-        <h2>Escaneen para entrar</h2><p class="enlace">${esc(enlaceJugador().replace(/^https?:\/\//, '').replace('#jugador', ''))}</p></div>
+        <h2>Escaneen para entrar</h2>
+        <p class="enlace">o entren a ${esc(enlaceMesa().replace(/^https?:\/\//, '').replace(/\/?\?.*/, ''))} con el código</p><p class="codigo">${esc(sala)}</p></div>
       <div class="lobby-juegos"><h2>${titulo}</h2>${nota ? `<p class="lobby-nota">${nota}</p>` : ''}
-        ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${!alcanza(k, n) ? 'disabled' : ''}>
-          <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].nombre)}</strong><small>${esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
+        <div class="lista-juegos">${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${!alcanza(k, n) ? 'disabled' : ''}>
+          <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].nombre)}</strong><small>${esc(JUEGOS[k].nota)}</small></div></button>`).join('')}</div>
         <button class="btn btn-principal btn-chico" data-mix ${n ? '' : 'disabled'}>🎉 Mix de juegos</button>
         <button class="btn btn-borde btn-chico" data-sorpresa ${n ? '' : 'disabled'}>🎲 Que decida la suerte</button>
       </div></div>`;
   }
 
-  function escenaPodio() {
-    const o = orden();
-    if (!o.length || !o[0].puntos) return '<h2 class="frase">Todavía no hay puntos</h2><p class="pista">Jueguen al menos una ronda y vuelvan por su corona.</p>';
-    // Con empate se comparte el lugar.
-    const lugar = (p) => o.filter((x) => x.puntos > p.puntos).length;
-    const tres = o.slice(0, 3);
-    return `<div class="podio-escena"><div class="podio">${[1, 0, 2].filter((i) => tres[i]).map((i) => {
-      const p = tres[i];
-      return `<div class="escalon e${lugar(p)}" style="--c:${color(p.id)}"><span class="cara-grande">${esc(p.avatar)}</span>
-        <b>${esc(p.nombre)}</b><div class="bloque"><i>${MEDALLAS[lugar(p)]}</i><strong>${p.puntos}</strong></div></div>`;
-    }).join('')}</div>
-      <div class="podio-lado">
-        <ol class="tabla">${o.map((p) => `<li style="--c:${color(p.id)}"><span>${lugar(p) + 1}.º</span><b>${esc(p.avatar)} ${esc(p.nombre)}</b><strong>${p.puntos}</strong></li>`).join('')}</ol>
-        <div class="titulos">${(S.podio ? S.podio.titulos : []).map((t) => `<div class="titulo"><strong>${esc(t.titulo)}</strong><span>${esc(nombres(t.ids))}</span><small>${esc(t.detalle)}</small></div>`).join('')}</div>
-      </div></div>`;
-  }
-
   function pintarEscenario() {
-    const base = S.r ? Object.assign({}, S.r, { respondieron: 0, esperados: 0, aciertos: 0 }) : null;
+    const base = S.r ? Object.assign({}, S.r, { respondieron: 0, esperados: 0, aciertos: 0, ayuda: 0 }) : null;
     const nueva = JSON.stringify([S.phase, S.game, S.rid, base, S.podio, S.phase === 'LOBBY' && [S.control, tactil], lectura(),
       // La cuenta y la pausa van aparte: no deben repetir las animaciones del resultado.
       S.plan && Object.assign({}, S.plan, { sigueEn: 0, pausa: 0 }),
@@ -364,6 +231,7 @@
       cuentaMix(S.plan);
       encajar();
     }
+    escenas.ponerAyuda($('#escenario'));
     pintarFaltan();
     cuentaMix(S.plan);
     if (S.r && S.phase === 'ACTING') {
@@ -456,7 +324,7 @@
     const vigente = () => S && clave(S) === k;
     telonSuspenso();
     const hayPuntos = x.ganadores.length > 0;
-    const unGanador = x.ganadores.length === 1 && ['mas', 'locas', 'trivia'].includes(S.game);
+    const unGanador = x.ganadores.length === 1 && ['mas', 'locas', 'trivia', 'ojo', 'cuento', 'emojis', 'adivinanza'].includes(S.game);
     audio.callarVoces();
     audio.apurar(false);
     audio.cortarMusica(true);
@@ -464,7 +332,7 @@
     // Antes del redoble: a veces anuncia, y el nombre aparece justo en el golpe.
     const anuncio = unGanador && director.sacar('anuncio', [true, false]) ? 'ganador'
       : x.motivo === 'todos' ? 'todos'
-      : x.motivo !== 'tiempo' ? '' : ['trivia', 'mimica'].includes(S.game) ? 'tiempo_corto' : 'tiempo';
+      : x.motivo !== 'tiempo' ? '' : ['trivia', 'mimica', 'conoces', 'ojo', 'cuento', 'emojis', 'adivinanza'].includes(S.game) ? 'tiempo_corto' : 'tiempo';
     const dijo = anuncio ? await Promise.race([director.decir('antes', anuncio), esperar(6000)]) : false;
     if (!vigente()) return;
     await esperar(director.suspenso(S.game, dijo));
@@ -495,8 +363,9 @@
       momento = n >= 5 ? 'bien' : n ? '' : 'nadie';
       narrar('mimica_fin', Object.assign(v, { total: `${n} ${n === 1 ? 'palabra' : 'palabras'}` }));
     } else {
-      if (hayPuntos && x.acertaron.length === S.r.jugadores.length) momento = 'bien';
-      narrar(hayPuntos ? victoria : 'trivia_fail', v);
+      // En "¿Me conoces?" quien es el tema no adivina.
+      if (hayPuntos && x.acertaron.length === S.r.jugadores.length - (S.game === 'conoces' ? 1 : 0)) momento = 'bien';
+      narrar(hayPuntos ? victoria : ['trivia', 'emojis', 'adivinanza'].includes(S.game) ? 'trivia_fail' : 'sin_puntos', v);
     }
     const espera = director.remate(final);
     if (dijo && anuncio === 'ganador') audio.playVoiceSequence([jugador(x.ganadores[0]).audio]);
@@ -563,10 +432,10 @@
         faltaUno.dicho = true;
         comentario.en = Date.now() + 25000;
         narrar('esperando_uno', { pendiente: jugador(faltan[0]).nombre });
-        if (S.game !== 'trivia') director.decir('espera', 'falta_uno');
+        if (!S.r.endsAt) director.decir('espera', 'falta_uno');
       }
     }
-    if (S.game !== 'trivia' && faltan.length && Date.now() > comentario.en) {
+    if (!S.r.endsAt && faltan.length && Date.now() > comentario.en) {
       comentario.en = Date.now() + 45000;
       director.decir('espera', { mas: 'espera_mas', impostor: 'espera_impostor' }[S.game] || 'espera');
     }
@@ -581,14 +450,7 @@
       if (primeraLectura || !SONIDO[x.e]) return;
       // Muchas reacciones iguales seguidas suenan una sola vez.
       if (Date.now() - (sonoReaccion[x.e] || 0) > 1500) { sonoReaccion[x.e] = Date.now(); audio.sfx(SONIDO[x.e]); }
-      for (let i = 0; i < 5; i++) {
-        const el = document.createElement('div');
-        el.className = 'flota';
-        el.style.cssText = `left:${8 + Math.random() * 80}%;--d:${i * 0.12}s;--g:${(Math.random() * 40 - 20).toFixed(0)}deg;--x:${(Math.random() * 120 - 60).toFixed(0)}px;--c:${color(x.p)}`;
-        el.innerHTML = `${esc(x.e)}${i === 0 ? `<small>${esc(jugador(x.p).nombre)}</small>` : ''}`;
-        $('#flotantes').append(el);
-        setTimeout(() => el.remove(), 4200);
-      }
+      escenas.flotar(x);
     });
     primeraLectura = false;
   }
@@ -650,6 +512,7 @@
   function alCambiar(nuevo) {
     const antes = S;
     S = nuevo;
+    escenas.usar(S);
     if (antes && mostrado) {
       const entro = S.players.some((p) => p.joined && !antes.players.some((q) => q.id === p.id && q.joined));
       const respondio = S.r && antes.r && clave(S) === clave(antes) && S.r.respondieron.length > antes.r.respondieron.length;
@@ -707,6 +570,7 @@
 
   function iniciar() {
     $('#host').addEventListener('click', alTocar);
+    $('#mesa-codigo').innerHTML = `Mesa <b>${esc(sala)}</b>`;
     $('#btn-show').addEventListener('click', iniciarShow);
     // El sonido vive en el servidor: así se cambia igual desde aquí o desde el celular.
     const alternar = (sel, que) => $(sel).addEventListener('click', () => {
@@ -733,6 +597,7 @@
     sync = api.crearSync({
       params: () => ({ action: 'state', role: 'host' }),
       alCambiar,
+      alPerderMesa: perderMesa,
       alConectar(ok, mensaje) {
         window.NDJ.pintarConexion($('#host'), ok, mensaje);
         if (!ok && mensaje && mensaje !== ultimoError) toast(mensaje);

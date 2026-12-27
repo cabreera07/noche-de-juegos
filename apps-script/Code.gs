@@ -9,6 +9,9 @@
  * El estado en vivo se guarda en PropertiesService (fuente de verdad) y se copia a
  * CacheService, que es de donde leen los celulares al sincronizar. Así el sondeo
  * constante no consume la cuota diaria de lecturas de PropertiesService.
+ *
+ * Cada mesa es una partida independiente con su código de 6 letras y números. Todas las claves
+ * guardadas llevan ese código; sin código se usa la partida única de versiones anteriores.
  */
 
 // ───────────────────────── Configuración ─────────────────────────
@@ -20,7 +23,18 @@ const PALABRAS_POR_TURNO = 30;
 const COOLDOWN_REACCION_MS = 2000;
 const MARGEN_INICIO_MS = 1500;   // compensa lo que tarda la ronda en llegar a los celulares
 const MARGEN_CIERRE_MS = 800;    // tolera respuestas enviadas en el último instante
-const DURACION_MS = { impostor: 180000, mimica: 60000, trivia: 25000 };
+const DURACION_MS = { impostor: 180000, mimica: 60000, trivia: 25000, conoces: 35000, ojo: 40000, cuento: 90000, emojis: 60000, adivinanza: 75000 };
+const MAX_MESAS = 20;
+const MESA_CADUCA_MS = 12 * 3600000;     // sin actividad
+const MESA_VACIA_CADUCA_MS = 30 * 60000; // creada y nadie entró
+// Sin vocales (no se forman palabras) ni 0 y 1 (se confunden con O e I).
+const LETRAS_MESA = 'BCDFGHJKLMNPQRSTVWXZ';
+const NUMEROS_MESA = '23456789';
+const LARGO_PISTA = 40;
+const PUNTOS_CARRERA = [150, 125, 100, 75]; // del cuarto en adelante, 75
+const JUEGOS_CARRERA = ['emojis', 'adivinanza'];
+const LARGO_CUENTO = 60;
+const MAX_NUMERO = 1e12;
 const AVANCE_MIX_MS = 18000;     // suspenso (unos 8 s) más 10 s para ver el resultado
 const REANUDAR_MIX_MS = 5000;
 const EMOJIS = ['😂', '🥁', '🦗', '👏'];
@@ -28,6 +42,8 @@ const MARCA_PARTIDA = 'PARTIDA_NUEVA';
 const VERSION_CONTENIDO = '2';
 const VERSION_LOCAS = '2';       // al cambiarla se reinstalan solo las dos pestañas de Respuestas Locas
 const PESTANAS_LOCAS = ['RespuestasLocas_Preguntas', 'RespuestasLocas_Cartas'];
+const VERSION_EXTRA = '1';       // pestañas de los juegos agregados después
+const PESTANAS_EXTRA = ['MeConoces', 'AlOjo', 'PuroCuento', 'Emojis', 'Adivinanzas'];
 const TIPOS_LOCAS = ['cosa', 'hacer', 'dicho'];
 const LARGO_NOMBRE = 14;
 const EN_LINEA_MS = 25000;
@@ -35,6 +51,8 @@ const LUGAR_LIBRE_MS = 120000;   // tras este tiempo sin señal, otro celular pu
 const MESA_CON_BOTS = 4;
 const BOT_ACIERTA_IMPOSTOR = 0.45;
 const BOT_ACIERTA_TRIVIA = 0.5;
+const BOT_ACIERTA_CUENTO = 0.35;
+const BOT_ACIERTA_CARRERA = 0.55;
 const AVATARES = ['🦊', '🐙', '🦉', '🐸', '🐼', '🦁', '🐯', '🐨', '🦄', '🐵', '🐧'];
 const BOTS = [
   ['Don Tornillo', '🤖'], ['Tía Wifi', '👾'], ['Lady Tostada', '🍞'], ['Señor Pixel', '👽'],
@@ -43,21 +61,44 @@ const BOTS = [
 ];
 
 const FASE_INICIAL = {
-  mas: 'VOTING', impostor: 'ROLES', locas: 'PICKING', mimica: 'READY', trivia: 'ANSWERING'
+  mas: 'VOTING', impostor: 'ROLES', locas: 'PICKING', mimica: 'READY', trivia: 'ANSWERING',
+  conoces: 'ANSWERING', ojo: 'ANSWERING', cuento: 'WRITING',
+  emojis: 'ANSWERING', adivinanza: 'ANSWERING'
 };
 const NOMBRE_JUEGO = {
   mas: 'Más probable', impostor: 'El Impostor', locas: 'Respuestas Locas',
-  mimica: 'Mímica', trivia: 'Trivia'
+  mimica: 'Mímica', trivia: 'Trivia', conoces: '¿Qué tanto me conoces?', ojo: 'Al Ojo', cuento: 'Puro Cuento',
+  emojis: 'Emojis', adivinanza: 'Adivinanzas'
 };
 
 /** Escrituras a Sheets que se ejecutan después de publicar el nuevo estado. */
 let pendientes_ = [];
+
+/** Código de la mesa que atiende esta petición. Cada ejecución de Apps Script atiende una sola. */
+let mesa_ = '';
+
+function usarMesa_(codigo) {
+  const c = String(codigo || '').toUpperCase();
+  if (c && !/^[A-Z0-9]{6}$/.test(c)) throw sinMesa_();
+  mesa_ = c;
+}
+
+function k_(clave) {
+  return mesa_ ? mesa_ + '_' + clave : clave;
+}
+
+function sinMesa_() {
+  const err = aviso_('Esa partida no existe o ya terminó. Revisa el código.');
+  err.sinMesa = true;
+  return err;
+}
 
 // ───────────────────────── Entradas HTTP ─────────────────────────
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
+    usarMesa_(p.sala);
     if (p.action === 'state') return json_(leerVista_(p.role, p.playerId));
     if (p.action === 'players') return json_(listaJugadores_());
     if (p.action === 'phrases') return json_({ ok: true, frases: leerFrases_() });
@@ -71,6 +112,8 @@ function doPost(e) {
   const llegada = Date.now(); // se toma antes de esperar el candado: decide quién fue más rápido
   try {
     const b = JSON.parse(e.postData.contents);
+    if (b.action === 'crear') return json_({ ok: true, sala: crearMesa_() });
+    usarMesa_(b.sala);
     if (b.action === 'react') return json_(reaccionar_(b, llegada));
     const st = mutar_(function (estado) { return ejecutar_(estado, b, llegada); });
     return json_(b.role === 'host' ? vistaHost_(st) : vistaJugador_(st, b.playerId));
@@ -93,7 +136,7 @@ function aviso_(mensaje) {
 function error_(err) {
   if (err && err.ocupado) return { ok: false, retry: true, error: 'Servidor ocupado, reintentando.' };
   if (!err || !err.visible) console.error(err && err.stack ? err.stack : err);
-  return { ok: false, error: err && err.message ? err.message : String(err) };
+  return { ok: false, sinMesa: !!(err && err.sinMesa), error: err && err.message ? err.message : String(err) };
 }
 
 // ───────────────────────── Almacenamiento ─────────────────────────
@@ -112,30 +155,67 @@ function conCandado_(fn) {
   }
 }
 
+/** Abre una mesa nueva y borra las que ya nadie usa. */
+function crearMesa_() {
+  return conCandado_(function () {
+    const almacen = PropertiesService.getScriptProperties();
+    const cache = CacheService.getScriptCache();
+    const props = almacen.getProperties();
+    const mesas = JSON.parse(props.MESAS || '{}');
+    const ahora = Date.now();
+    Object.keys(mesas).forEach(function (c) {
+      const quieta = ahora - mesas[c].t;
+      if (quieta < (mesas[c].n ? MESA_CADUCA_MS : MESA_VACIA_CADUCA_MS) || cache.get(c + '_PANTALLA')) return;
+      Object.keys(props).forEach(function (k) { if (k.indexOf(c + '_') === 0) almacen.deleteProperty(k); });
+      cache.removeAll([c + '_ST', c + '_REAC']);
+      delete mesas[c];
+    });
+    if (Object.keys(mesas).length >= MAX_MESAS) {
+      throw aviso_('Ya hay ' + MAX_MESAS + ' partidas abiertas. Prueba de nuevo en un rato.');
+    }
+    do {
+      const letras = LETRAS_MESA.split('');
+      const numeros = NUMEROS_MESA.split('');
+      mesa_ = mezclar_([letras, letras, letras, numeros, numeros, numeros].map(azar_)).join('');
+    } while (mesas[mesa_]);
+    mesas[mesa_] = { t: ahora, n: 0 };
+    almacen.setProperty('MESAS', JSON.stringify(mesas));
+    guardar_(estadoNuevo_());
+    return mesa_;
+  });
+}
+
 /** Lee desde PropertiesService. Llamar siempre con el candado tomado. */
 function cargar_() {
   const props = PropertiesService.getScriptProperties().getProperties();
   if (props.CONTENIDO !== VERSION_CONTENIDO) {
     // Primera vez con esta versión: instala el banco de contenido y empieza una partida limpia.
     instalar_(true);
-    hoja_('Historial').appendRow([new Date(), MARCA_PARTIDA, '', '']);
-    PropertiesService.getScriptProperties().setProperties({ CONTENIDO: VERSION_CONTENIDO, LOCAS: VERSION_LOCAS });
-    return estadoNuevo_();
+    PropertiesService.getScriptProperties().setProperties({ CONTENIDO: VERSION_CONTENIDO, LOCAS: VERSION_LOCAS, EXTRA: VERSION_EXTRA });
+    props.LOCAS = VERSION_LOCAS;
+    props.EXTRA = VERSION_EXTRA;
+  }
+  if (props.EXTRA !== VERSION_EXTRA) {
+    instalar_(false, PESTANAS_EXTRA);
+    PropertiesService.getScriptProperties().setProperty('EXTRA', VERSION_EXTRA);
   }
   const locasNuevas = props.LOCAS !== VERSION_LOCAS;
   if (locasNuevas) {
     instalar_(true, PESTANAS_LOCAS);
     PropertiesService.getScriptProperties().setProperty('LOCAS', VERSION_LOCAS);
   }
-  const partes = Number(props.ST_N || 0);
-  if (!partes) return estadoNuevo_();
+  const partes = Number(props[k_('ST_N')] || 0);
+  if (!partes) {
+    if (mesa_) throw sinMesa_();
+    return estadoNuevo_();
+  }
   let texto = '';
-  for (let i = 0; i < partes; i++) texto += props['ST_' + i] || '';
+  for (let i = 0; i < partes; i++) texto += props[k_('ST_' + i)] || '';
   try {
     // Completa los campos que falten si la partida empezó con una versión anterior.
     return Object.assign({ cartasUsadas: [], joined: [], paused: [] }, JSON.parse(texto), locasNuevas ? { cartasUsadas: [] } : {});
   } catch (err) {
-    console.error('Estado ilegible, se crea uno nuevo desde la hoja.');
+    console.error('Estado ilegible, se crea uno nuevo.');
     return estadoNuevo_();
   }
 }
@@ -146,10 +226,22 @@ function guardar_(st) {
   const texto = JSON.stringify(st);
   const datos = {};
   let n = 0;
-  for (let i = 0; i < texto.length; i += 3000) datos['ST_' + n++] = texto.slice(i, i + 3000);
-  datos.ST_N = String(n);
-  PropertiesService.getScriptProperties().setProperties(datos);
-  CacheService.getScriptCache().put('ST', texto, 21600);
+  for (let i = 0; i < texto.length; i += 3000) datos[k_('ST_' + n++)] = texto.slice(i, i + 3000);
+  datos[k_('ST_N')] = String(n);
+  const almacen = PropertiesService.getScriptProperties();
+  if (mesa_) anotarActividad_(almacen, datos, st);
+  almacen.setProperties(datos);
+  CacheService.getScriptCache().put(k_('ST'), texto, 21600);
+}
+
+/** Apunta cuándo se usó la mesa (cada 5 minutos basta) para saber cuáles borrar. */
+function anotarActividad_(almacen, datos, st) {
+  const mesas = JSON.parse(almacen.getProperty('MESAS') || '{}');
+  const personas = st.players.filter(function (p) { return !p.bot; }).length;
+  const m = mesas[mesa_];
+  if (m && !!m.n === !!personas && Date.now() - m.t < 300000) return;
+  mesas[mesa_] = { t: Date.now(), n: personas };
+  datos.MESAS = JSON.stringify(mesas);
 }
 
 function mutar_(fn) {
@@ -176,7 +268,7 @@ function mutar_(fn) {
 
 /** Lectura rápida para el sondeo: caché primero y candado solo si hace falta. */
 function leerEstado_() {
-  const guardado = CacheService.getScriptCache().get('ST');
+  const guardado = CacheService.getScriptCache().get(k_('ST'));
   let st = guardado ? JSON.parse(guardado) : null;
   if (!st) st = conCandado_(function () { const s = cargar_(); guardar_(s); return s; });
   if (vencido_(st) || botsListos_(st)) {
@@ -220,14 +312,18 @@ function vencido_(st) {
 function estadoNuevo_() {
   return {
     v: 0, game: null, phase: 'LOBBY', rid: 0, ronda: 0,
-    players: leerJugadores_(), joined: [], paused: [], ultimoActor: null, cartasUsadas: [], r: null, podio: null
+    players: [], joined: [], paused: [], ultimoActor: null, cartasUsadas: [], r: null, podio: null
   };
 }
 
 // ───────────────────────── Vistas (qué ve cada quien) ─────────────────────────
 
 function leerVista_(role, playerId) {
-  if (role === 'host') return vistaHost_(leerEstado_());
+  if (role === 'host') {
+    // Mientras haya una pantalla abierta, la mesa no se borra.
+    if (mesa_) CacheService.getScriptCache().put(k_('PANTALLA'), String(Date.now()), 600);
+    return vistaHost_(leerEstado_());
+  }
   if (role === 'player') {
     if (!playerId) throw aviso_('Falta indicar el jugador.');
     marcarVisto_(playerId);
@@ -242,7 +338,10 @@ function marcarVisto_(id) {
 
 function vistos_(st) {
   const claves = st.players.map(function (p) { return 'VISTO_' + p.id; });
-  return CacheService.getScriptCache().getAll(claves.concat('REAC'));
+  const todo = CacheService.getScriptCache().getAll(claves.concat(k_('REAC'), k_('PANTALLA')));
+  todo.REAC = todo[k_('REAC')];
+  todo.PANTALLA = todo[k_('PANTALLA')];
+  return todo;
 }
 
 function enLinea_(vistos, p) {
@@ -274,8 +373,7 @@ function vistaHost_(st) {
     if (st.game === 'impostor') {
       pub.categoria = r.categoria;
       pub.orden = r.orden;
-      pub.pistas = {};
-      r.vistos.forEach(function (id) { if (r.pistas[id]) pub.pistas[id] = r.pistas[id]; });
+      pub.pistas = pistasVisibles_(st);
     }
     if (st.game === 'locas') {
       pub.pregunta = r.pregunta;
@@ -293,6 +391,20 @@ function vistaHost_(st) {
       pub.pregunta = r.pregunta;
       pub.opciones = r.opciones;
     }
+    if (st.game === 'conoces') {
+      pub.sobre = r.sobre;
+      pub.pregunta = r.pregunta;
+      pub.opciones = r.opciones;
+    }
+    if (st.game === 'ojo') {
+      pub.pregunta = r.pregunta;
+      pub.unidad = r.unidad;
+    }
+    if (st.game === 'cuento') {
+      pub.pregunta = r.pregunta;
+      if (st.phase === 'VOTING') pub.respuestas = r.subs.map(function (s) { return s.texto; });
+    }
+    if (esCarrera_(st)) Object.assign(pub, vistaCarrera_(st));
     if (fin) pub.res = r.res;
   }
 
@@ -313,6 +425,37 @@ function vistaHost_(st) {
   };
 }
 
+/** Pistas de El Impostor que ya se pueden leer: las escritas por personas y las de bots que ya hablaron. */
+function pistasVisibles_(st) {
+  const r = st.r;
+  const out = {};
+  Object.keys(r.pistas).forEach(function (id) {
+    if (!esBot_(st, id) || r.vistos.indexOf(id) >= 0) out[id] = r.pistas[id];
+  });
+  return out;
+}
+
+function esCarrera_(st) {
+  return JUEGOS_CARRERA.indexOf(st.game) >= 0;
+}
+
+/** Emojis y Adivinanzas: la ayuda crece con el tiempo (letras en blanco y luego las iniciales). */
+function vistaCarrera_(st) {
+  const r = st.r;
+  const pub = { categoria: r.categoria, pregunta: r.pregunta, ayuda: null };
+  if (st.phase !== 'REVEAL') {
+    const pasado = 1 - (r.endsAt - Date.now()) / r.total;
+    if (pasado > 0.35) {
+      pub.ayuda = r.acepta[0].split(' ').map(function (p) {
+        return p.split('').map(function (c, i) {
+          return !/[\p{L}\p{N}]/u.test(c) || (i === 0 && pasado > 0.65) ? c : '_';
+        }).join(' ');
+      }).join('   ');
+    }
+  }
+  return pub;
+}
+
 function vistaJugador_(st, id) {
   const vistos = vistos_(st);
   const control = controlDe_(st);
@@ -326,6 +469,10 @@ function vistaJugador_(st, id) {
       };
     }),
     control: control ? control.id : null, plan: vistaPlan_(st),
+    // Sin una pantalla principal abierta, los celulares marcan su propio ritmo.
+    pantalla: Date.now() - Number(vistos.PANTALLA || 0) < EN_LINEA_MS,
+    reacciones: vistos.REAC ? JSON.parse(vistos.REAC) : [],
+    podio: st.phase === 'PODIUM' ? st.podio : null,
     yo: {
       id: id,
       existe: st.players.some(function (p) { return p.id === id; }),
@@ -361,6 +508,10 @@ function vistaJugador_(st, id) {
     pub.palabra = r.impostor === id ? null : r.palabra;
     if (pub.esImpostor) pub.pista = r.pista;
     pub.empieza = r.orden[0];
+    pub.orden = r.orden;
+    pub.pistas = pistasVisibles_(st);
+    pub.miPista = valor_(r.pistas, id);
+    pub.largo = LARGO_PISTA;
     pub.miVoto = valor_(r.votos, id);
   }
   if (st.game === 'locas') {
@@ -393,10 +544,39 @@ function vistaJugador_(st, id) {
     pub.opciones = r.opciones;
     pub.miVoto = valor_(r.votos, id);
   }
+  if (st.game === 'conoces') {
+    pub.sobre = r.sobre;
+    pub.pregunta = r.pregunta;
+    pub.opciones = r.opciones;
+    pub.miVoto = valor_(r.votos, id);
+  }
+  if (st.game === 'ojo') {
+    pub.pregunta = r.pregunta;
+    pub.unidad = r.unidad;
+    pub.miVoto = valor_(r.votos, id);
+  }
+  if (st.game === 'cuento') {
+    pub.pregunta = r.pregunta;
+    if (st.phase === 'WRITING') {
+      pub.largo = LARGO_CUENTO;
+      pub.miTexto = valor_(r.textos, id);
+    } else if (st.phase === 'VOTING') {
+      pub.respuestas = r.subs.map(function (s) { return { texto: s.texto, mia: s.ids.indexOf(id) >= 0 }; });
+      pub.miVoto = valor_(r.votos, id);
+    }
+  }
+  if (esCarrera_(st)) {
+    Object.assign(pub, vistaCarrera_(st));
+    pub.miVoto = valor_(r.votos, id); // true: acertó; false: se rindió
+  }
   if (fin) {
+    pub.res = r.res; // quien juega a distancia ve el resultado completo en su celular
     pub.gane = r.res.puntos[id] || 0;
     if (st.game === 'trivia') pub.correcta = r.res.correcta;
     if (st.game === 'impostor') pub.atrapado = r.res.atrapado;
+    if (st.game === 'conoces') pub.elegida = r.res.elegida;
+    if (st.game === 'ojo') pub.correcta = r.res.correcta;
+    if (st.game === 'cuento') pub.verdad = r.res.verdad;
   }
   base.r = pub;
   return base;
@@ -439,7 +619,7 @@ function accionHost_(st, b) {
     case 'mix':
       if (!vigente) return false;
       podar_(st);
-      st.plan = { mix: true, i: 0, cola: colaMix_(st, rondas_(b.rondas)) };
+      st.plan = { mix: true, i: 0, cola: colaMix_(st, rondas_(b.rondas), b.juegos) };
       st.game = st.plan.cola[0];
       iniciarRonda_(st);
       return;
@@ -510,7 +690,7 @@ function accionHost_(st, b) {
       st.joined = []; // los celulares que sigan abiertos se vuelven a unir solos
       pendientes_.push(function () {
         escribirJugadores_(st.players);
-        hoja_('Historial').appendRow([new Date(), MARCA_PARTIDA, '', '']);
+        anotarHistorial_([new Date(), MARCA_PARTIDA, '', '']);
       });
       return;
     default:
@@ -564,6 +744,17 @@ function accionJugador_(st, b, llegada) {
     r.idx++;
     return;
   }
+  if (b.action === 'pista') {
+    // Para jugar El Impostor a distancia: la pista se escribe en vez de decirse.
+    if (st.game !== 'impostor' || st.phase !== 'ROLES' || r.pistas[id]) return false;
+    const pista = limpiarTexto_(b.texto, LARGO_PISTA);
+    if (!claveNombre_(pista)) throw aviso_('Escribe una pista corta.');
+    // Al impostor no se le avisa: así no se entera de que dio con la palabra.
+    if (id !== r.impostor && claveNombre_(pista).indexOf(claveNombre_(r.palabra)) >= 0) throw aviso_('No puedes decir la palabra.');
+    r.pistas[id] = pista;
+    if (r.vistos.indexOf(id) < 0) r.vistos.push(id);
+    return;
+  }
   if (b.action !== 'answer') throw aviso_('Acción no válida.');
 
   const v = b.value;
@@ -578,15 +769,74 @@ function accionJugador_(st, b, llegada) {
     revisarAvance_(st);
     return;
   }
+  if (st.phase === 'WRITING') {
+    if (r.textos[id] !== undefined) return false;
+    const texto = limpiarCuento_(v);
+    if (!claveNombre_(texto)) throw aviso_('Escribe una respuesta inventada.');
+    if (claveNombre_(texto) === claveNombre_(r.verdad)) throw aviso_('¡Esa es la verdadera! Inventa otra para engañarlos.');
+    r.textos[id] = texto;
+    revisarAvance_(st);
+    return;
+  }
   if (st.phase !== 'VOTING' && st.phase !== 'ANSWERING') return false;
   if (r.votos[id] !== undefined) return false;
   if (st.game === 'mas' && r.jugadores.indexOf(v) < 0) return false;
   if (st.game === 'impostor' && (r.jugadores.indexOf(v) < 0 || v === id)) return false;
   if (st.game === 'locas' && (!r.subs[v] || r.subs[v].id === id)) return false;
-  if (st.game === 'trivia' && ['A', 'B', 'C', 'D'].indexOf(v) < 0) return false;
+  if ((st.game === 'trivia' || st.game === 'conoces') && ['A', 'B', 'C', 'D'].indexOf(v) < 0) return false;
+  if (st.game === 'cuento' && (!r.subs[v] || r.subs[v].ids.indexOf(id) >= 0)) return false;
+  if (st.game === 'ojo' && (typeof v !== 'number' || !isFinite(v) || v < 0 || v > MAX_NUMERO)) {
+    throw aviso_('Escribe un número válido.');
+  }
+  if (esCarrera_(st)) {
+    if (llegada > r.endsAt + MARGEN_CIERRE_MS) return false;
+    if (v !== false && !aciertaTexto_(v, r.acepta)) throw aviso_('No es esa. ¡Sigue intentando!');
+    r.votos[id] = v !== false;
+    r.ts[id] = llegada;
+    revisarAvance_(st);
+    return;
+  }
   r.votos[id] = v;
   r.ts[id] = llegada;
   revisarAvance_(st);
+}
+
+/** Mismo formato para todas, para que la escritura no delate a nadie. */
+function limpiarCuento_(v) {
+  return limpiarTexto_(v, LARGO_CUENTO);
+}
+
+function limpiarTexto_(v, largo) {
+  const t = String(v === null || v === undefined ? '' : v).normalize('NFC').replace(/\s+/g, ' ').trim()
+    .slice(0, largo).replace(/[.\s]+$/, '');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** Compara sin tildes, mayúsculas ni artículos, y perdona una o dos letras mal en respuestas largas. */
+function aciertaTexto_(v, acepta) {
+  const base = function (t) {
+    const corto = String(t).trim().replace(/^(es\s+)?((el|la|los|las|un|una|unos|unas)\s+)?/i, '');
+    return claveNombre_(corto) || claveNombre_(t);
+  };
+  const dicho = base(String(v === null || v === undefined ? '' : v).slice(0, 100));
+  if (!dicho) return false;
+  return acepta.some(function (a) {
+    const bien = base(a);
+    const margen = bien.length >= 9 ? 2 : bien.length >= 5 ? 1 : 0;
+    return Math.abs(bien.length - dicho.length) <= margen && distancia_(bien, dicho) <= margen;
+  });
+}
+
+function distancia_(a, b) {
+  let fila = Array.from({ length: b.length + 1 }, function (_, j) { return j; });
+  for (let i = 1; i <= a.length; i++) {
+    const nueva = [i];
+    for (let j = 1; j <= b.length; j++) {
+      nueva[j] = Math.min(fila[j] + 1, nueva[j - 1] + 1, fila[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    fila = nueva;
+  }
+  return fila[b.length];
 }
 
 /** La primera persona que entra maneja la partida; si se fue hace rato, la toma quien llegue. */
@@ -647,7 +897,8 @@ function reaccionar_(b, ahora) {
   if (EMOJIS.indexOf(b.emoji) < 0) throw aviso_('Reacción no válida.');
   return conCandado_(function () {
     const props = PropertiesService.getScriptProperties();
-    const todas = JSON.parse(props.getProperty('REAC') || '[]');
+    if (mesa_ && !props.getProperty(k_('ST_N'))) throw sinMesa_();
+    const todas = JSON.parse(props.getProperty(k_('REAC')) || '[]');
     const lista = todas.filter(function (x) { return ahora - x.t < 10000; });
     const reciente = lista.some(function (x) {
       return x.p === b.playerId && ahora - x.t < COOLDOWN_REACCION_MS;
@@ -655,8 +906,8 @@ function reaccionar_(b, ahora) {
     if (reciente) return { ok: true, espera: true };
     lista.push({ k: Utilities.getUuid().slice(0, 8), p: String(b.playerId).slice(0, 20), e: b.emoji, t: ahora });
     const texto = JSON.stringify(lista.slice(-25));
-    props.setProperty('REAC', texto);
-    CacheService.getScriptCache().put('REAC', texto, 60);
+    props.setProperty(k_('REAC'), texto);
+    CacheService.getScriptCache().put(k_('REAC'), texto, 60);
     return { ok: true };
   });
 }
@@ -672,8 +923,11 @@ function humanos_(st) {
 }
 
 /** Vueltas a todos los juegos en orden distinto, sin repetir el mismo dos veces seguidas. */
-function colaMix_(st, vueltas) {
-  const juegos = Object.keys(FASE_INICIAL).filter(function (j) { return j !== 'mimica' || humanos_(st) >= 2; });
+function colaMix_(st, vueltas, elegidos) {
+  const juegos = Object.keys(FASE_INICIAL).filter(function (j) {
+    return (j !== 'mimica' || humanos_(st) >= 2) && (!Array.isArray(elegidos) || elegidos.indexOf(j) >= 0);
+  });
+  if (juegos.length < 2) throw aviso_('Elige al menos 2 juegos para el mix.');
   let cola = [];
   for (let v = 0; v < vueltas; v++) {
     const vuelta = mezclar_(juegos.slice());
@@ -682,7 +936,7 @@ function colaMix_(st, vueltas) {
   }
   // La última vale doble: no puede ser Mímica, donde solo suma quien actúa.
   const u = cola.length - 1;
-  if (cola[u] === 'mimica') { cola[u] = cola[u - 1]; cola[u - 1] = 'mimica'; }
+  if (cola[u] === 'mimica' && u > 0) { cola[u] = cola[u - 1]; cola[u - 1] = 'mimica'; }
   return cola;
 }
 
@@ -748,6 +1002,37 @@ function iniciarRonda_(st) {
     r.opciones = { A: f.opcion_a, B: f.opcion_b, C: f.opcion_c, D: f.opcion_d };
     r.correcta = f.correcta.trim().toUpperCase().charAt(0);
     reloj_(r, DURACION_MS.trivia);
+  } else if (st.game === 'conoces') {
+    // Se habla de una persona real: los bots solo adivinan.
+    const personas = jugadores.filter(function (id) { return !esBot_(st, id); });
+    const f = tomar_('MeConoces', 1, true)[0];
+    r.sobre = siguienteEnTurno_(st, personas, st.ultimoSobre);
+    st.ultimoSobre = r.sobre;
+    r.pregunta = f.pregunta;
+    r.opciones = { A: f.opcion_a, B: f.opcion_b, C: f.opcion_c, D: f.opcion_d };
+    reloj_(r, DURACION_MS.conoces);
+  } else if (st.game === 'ojo') {
+    const f = tomar_('AlOjo', 1, true)[0];
+    const n = Number(String(f.respuesta).replace(',', '.'));
+    if (!isFinite(n)) throw aviso_('En la pestaña AlOjo, la fila ' + f._fila + ' no tiene un número en "respuesta".');
+    r.pregunta = f.pregunta;
+    r.unidad = f.unidad;
+    r.correcta = n;
+    reloj_(r, DURACION_MS.ojo);
+  } else if (st.game === 'cuento') {
+    const f = tomar_('PuroCuento', 1, true)[0];
+    r.pregunta = f.pregunta;
+    r.verdad = limpiarCuento_(f.verdad);
+    r.mentiras = mezclar_(String(f.mentiras).split('|').map(limpiarCuento_).filter(function (x) { return x; }));
+    r.textos = {};
+    reloj_(r, DURACION_MS.cuento);
+  } else if (esCarrera_(st)) {
+    const f = tomar_(st.game === 'emojis' ? 'Emojis' : 'Adivinanzas', 1, true)[0];
+    r.categoria = f.categoria || '';
+    r.pregunta = f.pregunta;
+    r.acepta = [f.respuesta].concat(String(f.tambien || '').split('|')).map(function (x) { return x.trim(); })
+      .filter(function (x) { return x; });
+    reloj_(r, DURACION_MS[st.game]);
   }
   st.r = r;
   st.podio = null;
@@ -781,11 +1066,12 @@ function respondieron_(st) {
   if (!r || st.phase === 'REVEAL') return [];
   if (st.phase === 'ROLES') return r.vistos;
   if (st.phase === 'PICKING') return Object.keys(r.elegidas);
+  if (st.phase === 'WRITING') return Object.keys(r.textos);
   return Object.keys(r.votos);
 }
 
 function revisarAvance_(st) {
-  if (['VOTING', 'PICKING', 'ANSWERING'].indexOf(st.phase) < 0) return;
+  if (['VOTING', 'PICKING', 'ANSWERING', 'WRITING'].indexOf(st.phase) < 0) return;
   const ya = respondieron_(st);
   const faltan = esperados_(st).filter(function (id) { return ya.indexOf(id) < 0; });
   if (!faltan.length && ya.length) avanzar_(st, 'todos');
@@ -810,6 +1096,10 @@ function avanzar_(st, motivo) {
       r.lectura = { desde: Date.now() + MARGEN_INICIO_MS, cada: n <= 4 ? 4200 : n <= 6 ? 3600 : 3000 };
       st.phase = 'VOTING';
     }
+  } else if (st.phase === 'WRITING') {
+    r.subs = armarCuentos_(r);
+    r.endsAt = null; r.total = null;
+    st.phase = 'VOTING';
   } else if (st.phase === 'READY') {
     r.palabras = tomar_('Mimica', PALABRAS_POR_TURNO, false);
     st.ultimoActor = r.actor;
@@ -819,6 +1109,23 @@ function avanzar_(st, motivo) {
     cerrarRonda_(st, motivo);
   }
   if (st.phase === 'VOTING') programarBots_(st);
+}
+
+/** Junta la verdad con lo que inventó la mesa; si faltan opciones, agrega mentiras de la casa. */
+function armarCuentos_(r) {
+  const subs = [{ texto: r.verdad, ids: [], verdad: true }];
+  const buscar = function (texto) {
+    return subs.filter(function (s) { return claveNombre_(s.texto) === claveNombre_(texto); })[0];
+  };
+  Object.keys(r.textos).forEach(function (id) {
+    const igual = buscar(r.textos[id]);
+    if (igual) igual.ids.push(id); // dos personas inventaron lo mismo: comparten la opción
+    else subs.push({ texto: r.textos[id], ids: [id] });
+  });
+  r.mentiras.forEach(function (m) {
+    if (subs.length < 4 && !buscar(m)) subs.push({ texto: m, ids: [] });
+  });
+  return mezclar_(subs);
 }
 
 function cerrarRonda_(st, motivo) {
@@ -896,6 +1203,62 @@ function cerrarRonda_(st, motivo) {
     if (res.rapido) sumar(res.rapido, 50);
   }
 
+  if (st.game === 'conoces') {
+    res.sobre = r.sobre;
+    res.votos = r.votos;
+    res.elegida = valor_(r.votos, r.sobre); // null: no contestó, ronda sin puntos
+    res.acertaron = Object.keys(r.votos).filter(function (id) {
+      return id !== r.sobre && res.elegida !== null && r.votos[id] === res.elegida;
+    });
+    stats.lector = {};
+    res.acertaron.forEach(function (id) { sumar(id, 100); stats.lector[id] = 1; });
+    if (res.acertaron.length) sumar(r.sobre, Math.min(200, res.acertaron.length * 50));
+  }
+
+  if (st.game === 'ojo') {
+    res.correcta = r.correcta;
+    res.unidad = r.unidad;
+    res.lista = Object.keys(r.votos).map(function (id) {
+      return { id: id, valor: r.votos[id], dif: Math.abs(r.votos[id] - r.correcta) };
+    }).sort(function (a, b) { return a.dif - b.dif; });
+    const difs = res.lista.map(function (x) { return x.dif; }).filter(function (d, i, a) { return a.indexOf(d) === i; });
+    stats.punteria = {};
+    res.lista.forEach(function (x) {
+      if (x.dif === difs[0]) { sumar(x.id, x.dif === 0 ? 250 : 150); stats.punteria[x.id] = 1; }
+      else if (x.dif === difs[1] && res.lista.length > 2) sumar(x.id, 50);
+    });
+    res.acertaron = res.lista.filter(function (x) { return x.dif === 0; }).map(function (x) { return x.id; });
+  }
+
+  if (esCarrera_(st)) {
+    res.respuesta = r.acepta[0];
+    res.acertaron = Object.keys(r.votos).filter(function (id) { return r.votos[id]; })
+      .sort(function (a, b) { return r.ts[a] - r.ts[b]; });
+    stats.veloz = {};
+    res.acertaron.forEach(function (id, i) {
+      sumar(id, PUNTOS_CARRERA[Math.min(i, PUNTOS_CARRERA.length - 1)]);
+      stats.veloz[id] = 1;
+    });
+  }
+
+  if (st.game === 'cuento') {
+    res.verdad = r.verdad;
+    res.acertaron = [];
+    stats.cuentero = {};
+    res.respuestas = (r.subs || []).map(function (s, i) {
+      const cayeron = Object.keys(r.votos).filter(function (id) { return Number(r.votos[id]) === i; });
+      if (s.verdad) {
+        res.acertaron = cayeron;
+        cayeron.forEach(function (id) { sumar(id, 100); });
+      } else {
+        s.ids.forEach(function (id) {
+          if (cayeron.length) { sumar(id, cayeron.length * 50); stats.cuentero[id] = cayeron.length; }
+        });
+      }
+      return { ids: s.ids, texto: s.texto, verdad: !!s.verdad, votos: cayeron };
+    }).sort(function (a, b) { return b.votos.length - a.votos.length; });
+  }
+
   if (esDoble_(st, st.plan && st.plan.i)) Object.keys(puntos).forEach(function (id) { puntos[id] *= 2; });
   const liderAntes = lider_(st.players);
   st.players.forEach(function (p) { p.puntos += puntos[p.id] || 0; });
@@ -917,7 +1280,7 @@ function cerrarRonda_(st, motivo) {
   const copia = st.players;
   pendientes_.push(function () {
     escribirJugadores_(copia);
-    hoja_('Historial').appendRow(fila);
+    anotarHistorial_(fila);
   });
 }
 
@@ -943,8 +1306,13 @@ function lider_(players) {
 }
 
 function siguienteActor_(st, jugadores) {
+  return siguienteEnTurno_(st, jugadores, st.ultimoActor);
+}
+
+/** A quién le toca después de "ultimo", siguiendo el orden de la mesa. */
+function siguienteEnTurno_(st, jugadores, ultimo) {
   const orden = st.players.map(function (p) { return p.id; });
-  const desde = orden.indexOf(st.ultimoActor);
+  const desde = orden.indexOf(ultimo);
   for (let n = 1; n <= orden.length; n++) {
     const id = orden[(desde + n) % orden.length];
     if (jugadores.indexOf(id) >= 0) return id;
@@ -1048,8 +1416,9 @@ function programarBots_(st) {
   const r = st.r;
   r.bots = {};
   const rango = {
-    VOTING: [2500, 9000], PICKING: [3000, 9000], ANSWERING: [5000, 17000]
+    VOTING: [2500, 9000], PICKING: [3000, 9000], ANSWERING: [5000, 17000], WRITING: [8000, 22000]
   }[st.phase];
+  if (esCarrera_(st)) { rango[0] = 15000; rango[1] = 45000; }
   esperados_(st).filter(function (id) { return esBot_(st, id); }).forEach(function (id) {
     // En El Impostor dan su pista siguiendo el orden de la ronda.
     const espera = st.phase === 'ROLES'
@@ -1075,7 +1444,16 @@ function moverBots_(st) {
     const otros = r.jugadores.filter(function (x) { return x !== id; });
     if (st.phase === 'ROLES') { r.vistos.push(id); return; }
     if (st.phase === 'PICKING') { r.elegidas[id] = Math.floor(Math.random() * r.manos[id].length); return; }
+    if (st.phase === 'WRITING') { r.textos[id] = r.mentiras.shift() || 'Nadie lo sabe con certeza'; return; }
     if (st.game === 'mas') r.votos[id] = azar_(r.jugadores);
+    if (st.game === 'conoces') r.votos[id] = azar_(['A', 'B', 'C', 'D']);
+    if (esCarrera_(st)) r.votos[id] = Math.random() < BOT_ACIERTA_CARRERA;
+    if (st.game === 'ojo') r.votos[id] = calculoDeBot_(r);
+    if (st.game === 'cuento') {
+      const ajenas = r.subs.map(function (s, i) { return i; }).filter(function (i) { return r.subs[i].ids.indexOf(id) < 0; });
+      const buena = ajenas.filter(function (i) { return r.subs[i].verdad; })[0];
+      r.votos[id] = Math.random() < BOT_ACIERTA_CUENTO ? buena : azar_(ajenas);
+    }
     if (st.game === 'impostor') {
       r.votos[id] = id !== r.impostor && Math.random() < BOT_ACIERTA_IMPOSTOR ? r.impostor : azar_(otros);
     }
@@ -1090,6 +1468,13 @@ function moverBots_(st) {
     r.ts[id] = hora;
   });
   revisarAvance_(st);
+}
+
+/** Un cálculo creíble: cerca, pero casi nunca exacto. Los años se fallan por décadas, no por porcentaje. */
+function calculoDeBot_(r) {
+  const c = r.correcta;
+  if (/^año$/i.test(r.unidad)) return Math.round(c + (Math.random() - 0.5) * 80);
+  return Math.max(0, Math.round(c * (0.5 + Math.random())));
 }
 
 /** Pistas de los bots: los inocentes usan asociaciones de la palabra; el impostor improvisa con otra. */
@@ -1118,8 +1503,9 @@ function calcularTitulos_(st) {
   const h = hoja_('Historial');
   const ultima = h.getLastRow();
   if (ultima < 2) return [];
-  const desde = Math.max(2, ultima - 499);
-  const filas = h.getRange(desde, 1, ultima - desde + 1, 4).getValues();
+  const desde = Math.max(2, ultima - 1499);
+  const filas = h.getRange(desde, 1, ultima - desde + 1, 5).getValues()
+    .filter(function (f) { return String(f[4]) === mesa_; });
   const totales = {};
   for (let i = filas.length - 1; i >= 0; i--) {
     if (filas[i][1] === MARCA_PARTIDA) break;
@@ -1139,7 +1525,11 @@ function calcularTitulos_(st) {
     ['cerebro', 'Cerebro de la Mesa', function (n) { return veces(n, 'respuesta correcta', 'respuestas correctas'); }],
     ['actor', 'Actor Estrella', function (n) { return veces(n, 'palabra a puras señas', 'palabras a puras señas'); }],
     ['comico', 'Comedia Involuntaria', function (n) { return veces(n, 'voto de risa', 'votos de risa'); }],
-    ['detective', 'Olfato de Detective', function (n) { return veces(n, 'impostor detectado', 'impostores detectados'); }]
+    ['detective', 'Olfato de Detective', function (n) { return veces(n, 'impostor detectado', 'impostores detectados'); }],
+    ['lector', 'Lee la Mente', function (n) { return veces(n, 'gusto adivinado', 'gustos adivinados'); }],
+    ['punteria', 'Ojo de Águila', function (n) { return veces(n, 'cálculo ganador', 'cálculos ganadores'); }],
+    ['cuentero', 'Puro Cuento', function (n) { return veces(n, 'persona engañada', 'personas engañadas'); }],
+    ['veloz', 'Mente Veloz', function (n) { return veces(n, 'acertijo resuelto', 'acertijos resueltos'); }]
   ];
   const vigentes = st.players.map(function (p) { return p.id; });
   return defs.map(function (d) {
@@ -1207,31 +1597,37 @@ function marcarUsadas_(nombre, filas) {
   if (col) filas.forEach(function (f) { h.getRange(f._fila, col).setValue(true); });
 }
 
-function leerJugadores_() {
-  return tabla_('Jugadores').filas.filter(function (f) { return f.id; }).slice(0, MAX_JUGADORES)
-    .map(function (f) {
-      return {
-        id: f.id, nombre: f.nombre, avatar: f.avatar || '🙂',
-        audio: f.audio_nombre || '', puntos: Number(f.puntos) || 0
-      };
-    });
-}
-
 /** Quita de la lista a quienes ya no están en la mesa y no tienen puntos que mostrar. */
 function podar_(st) {
   st.players = st.players.filter(function (p) { return st.joined.indexOf(p.id) >= 0 || p.puntos > 0; });
 }
 
-/** Reescribe la pestaña Jugadores con las personas de la partida (los bots no se guardan). */
+/** Agrega la columna "sala" a las hojas creadas antes de que hubiera varias partidas. */
+function asegurarColumnaSala_(h, col) {
+  if (h.getRange(1, col).getValue() !== 'sala') h.getRange(1, col).setValue('sala').setFontWeight('bold');
+}
+
+function anotarHistorial_(fila) {
+  const h = hoja_('Historial');
+  asegurarColumnaSala_(h, 5);
+  h.appendRow(fila.concat(mesa_));
+}
+
+/** Actualiza en la pestaña Jugadores a las personas de esta partida, sin tocar las demás (los bots no se guardan). */
 function escribirJugadores_(players) {
   const h = hoja_('Jugadores');
-  if (h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, h.getLastColumn()).clearContent();
-  const filas = players.filter(function (p) { return !p.bot; }).map(function (p) {
-    return [p.id, p.nombre, p.avatar, p.audio, p.puntos];
-  });
+  asegurarColumnaSala_(h, 6);
+  const total = h.getLastRow() - 1;
+  const otras = total > 0 ? h.getRange(2, 1, total, 6).getValues().filter(function (f) {
+    return f[0] && String(f[5]) !== mesa_;
+  }).slice(-300) : [];
+  const filas = otras.concat(players.filter(function (p) { return !p.bot; }).map(function (p) {
+    return [p.id, p.nombre, p.avatar, p.audio, p.puntos, mesa_];
+  }));
+  if (total > 0) h.getRange(2, 1, total, 6).clearContent();
   if (!filas.length) return;
   h.getRange(2, 1, filas.length, 4).setNumberFormat('@');
-  h.getRange(2, 1, filas.length, 5).setValues(filas);
+  h.getRange(2, 1, filas.length, 6).setValues(filas);
 }
 
 function leerFrases_() {
@@ -1264,6 +1660,7 @@ function setupSheet() {
     const creadas = instalar_(false);
     // Las pestañas de Locas de una versión anterior las cambia cargar_().
     props.setProperty('CONTENIDO', VERSION_CONTENIDO);
+    props.setProperty('EXTRA', VERSION_EXTRA);
     if (creadas.indexOf(PESTANAS_LOCAS[0]) >= 0 && creadas.indexOf(PESTANAS_LOCAS[1]) >= 0) props.setProperty('LOCAS', VERSION_LOCAS);
     console.log(creadas.length ? 'Pestañas creadas: ' + creadas.join(', ') : 'Todas las pestañas ya existían.');
   });
@@ -1312,14 +1709,16 @@ function escribirPestana_(h, def) {
   cab.forEach(function (c, j) { h.setColumnWidth(j + 1, def.anchos[j]); });
 }
 
-/** Borra solo la partida en vivo (no la hoja). Útil si algo quedara atorado. */
+/** Borra todas las partidas en vivo (no la hoja). Útil si algo quedara atorado. */
 function limpiarEstado() {
   conCandado_(function () {
     const props = PropertiesService.getScriptProperties();
     Object.keys(props.getProperties()).forEach(function (k) {
-      if (k === 'REAC' || /^ST_/.test(k)) props.deleteProperty(k);
+      const m = k.match(/^([A-Z0-9]{6}_)?(REAC|ST_\w+)$/);
+      if (!m && k !== 'MESAS') return;
+      props.deleteProperty(k);
+      if (m) CacheService.getScriptCache().removeAll([(m[1] || '') + 'ST', (m[1] || '') + 'REAC']);
     });
-    CacheService.getScriptCache().removeAll(['ST', 'REAC']);
   });
 }
 
@@ -1340,7 +1739,7 @@ function datosIniciales_() {
     }, []);
   };
   return {
-    Jugadores: { cab: ['id', 'nombre', 'avatar', 'audio_nombre', 'puntos'], anchos: [90, 160, 80, 200, 80], filas: [] },
+    Jugadores: { cab: ['id', 'nombre', 'avatar', 'audio_nombre', 'puntos', 'sala'], anchos: [90, 160, 80, 200, 80, 80], filas: [] },
     MasProbable: { cab: ['id', 'pregunta', 'usada'], anchos: [60, 620, 80], filas: conId('m', BANCO_MAS) },
     Impostor: {
       cab: ['id', 'categoria', 'palabra', 'pista', 'asociaciones', 'usada'], anchos: [60, 170, 200, 400, 400, 80],
@@ -1360,7 +1759,35 @@ function datosIniciales_() {
         return [f[0], f[1]].concat(opciones, 'ABCD'.charAt(opciones.indexOf(f[2])));
       }))
     },
+    MeConoces: {
+      cab: ['id', 'pregunta', 'opcion_a', 'opcion_b', 'opcion_c', 'opcion_d', 'usada'], anchos: [60, 460, 200, 200, 200, 200, 80],
+      filas: conId('k', BANCO_CONOCES.map(function (l) { return l.split('|'); }))
+    },
+    AlOjo: {
+      cab: ['id', 'pregunta', 'respuesta', 'unidad', 'usada'], anchos: [60, 560, 120, 140, 80],
+      filas: conId('n', BANCO_OJO.map(function (l) { return l.split('|'); }))
+    },
+    PuroCuento: {
+      // Las mentiras van juntas en una celda, separadas por |
+      cab: ['id', 'pregunta', 'verdad', 'mentiras', 'usada'], anchos: [60, 560, 260, 620, 80],
+      filas: conId('p', BANCO_CUENTO.map(function (l) {
+        const x = l.split('|');
+        return [x[0], x[1], x.slice(2).join('|')];
+      }))
+    },
+    Emojis: {
+      // En "tambien" van otras respuestas válidas, separadas por |
+      cab: ['id', 'pregunta', 'respuesta', 'tambien', 'categoria', 'usada'], anchos: [60, 200, 320, 420, 120, 80],
+      filas: conId('e', porCategoria(BANCO_EMOJIS).map(function (f) { return [f[1], f[2], f.slice(3).join('|'), f[0]]; }))
+    },
+    Adivinanzas: {
+      cab: ['id', 'pregunta', 'respuesta', 'tambien', 'usada'], anchos: [60, 620, 200, 320, 80],
+      filas: conId('a', BANCO_ADIVINANZAS.map(function (l) {
+        const x = l.split('|');
+        return [x[0], x[1], x.slice(2).join('|')];
+      }))
+    },
     Frases_Host: { cab: ['evento', 'texto'], anchos: [180, 620], filas: BANCO_FRASES },
-    Historial: { cab: ['timestamp', 'juego', 'ganador_id', 'detalle'], anchos: [160, 160, 120, 620], filas: [] }
+    Historial: { cab: ['timestamp', 'juego', 'ganador_id', 'detalle', 'sala'], anchos: [160, 160, 120, 620, 80], filas: [] }
   };
 }

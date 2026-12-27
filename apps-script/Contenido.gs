@@ -994,3 +994,273 @@ const BANCO_FRASES = [
   ['podio', 'La noche es de {ganador}. Los demás hicieron acto de presencia.'],
   ['podio', 'Aplausos para {ganador}. Revancha cuando quieran.']
 ];
+
+/** ¿Qué tanto me conoces? pregunta | cuatro opciones. Una persona contesta con la verdad y las demás adivinan. */
+const BANCO_CONOCES = lineas_(`
+Un sábado libre, ¿qué prefiero?|Dormir hasta tarde|Salir a pasear|Ver series|Juntarme con gente
+¿Qué haría primero si me gano la lotería?|Viajar|Comprar casa|Ahorrarlo todo|No contarle a nadie
+¿Qué superpoder elegiría?|Volar|Ser invisible|Leer la mente|Viajar en el tiempo
+¿Qué es lo primero que hago al despertar?|Ver el teléfono|Ir al baño|Dormir otro rato|Pensar en el desayuno
+¿Qué comida no me cansaría nunca?|Pizza|Tacos|Pollo frito|Hamburguesa
+¿Qué me da más miedo?|Las arañas|Las alturas|La oscuridad|Hablar en público
+¿Cómo llego normalmente a una cita?|Antes de la hora|Justo a tiempo|Un poco tarde|Cuando ya van por el postre
+¿Qué animal me gustaría ser?|Águila|Delfín|Gato de casa|León
+¿Qué hago cuando me enojo?|Me quedo en silencio|Lo digo de una vez|Me voy a dormir|Se me pasa en cinco minutos
+¿Dónde me gustaría vivir?|En la playa|En la montaña|En una gran ciudad|Donde vivo ahora
+¿Qué olvido más seguido?|Las llaves|Los cumpleaños|Contestar mensajes|A qué entré al cuarto
+¿Qué película elegiría hoy?|Comedia|Terror|Acción|Romántica
+¿Qué haría en una isla desierta?|Construir un refugio|Buscar comida|Entrar en pánico|Tomar el sol
+¿Qué postre elijo?|Helado|Pastel de chocolate|Flan|Fruta
+¿Cuál es mi excusa favorita?|Había tráfico|Me quedé dormido|No vi el mensaje|Ya casi llego
+¿Qué trabajo me divertiría más?|Chef|Piloto|Actuar en películas|Cuidar animales
+¿Qué clima prefiero?|Mucho sol|Lluvia|Frío con cobija|Fresco con viento
+¿Qué hago en una fiesta?|Bailar|Platicar en una esquina|Cuidar la comida|Irme temprano
+¿Qué compraría sin necesitarlo?|Zapatos|Algo electrónico|Cosas para la cocina|Dulces
+¿Qué época me gustaría visitar?|Los dinosaurios|El antiguo Egipto|Los años 80|El futuro
+¿Qué tan bien canto, según yo?|Podría grabar un disco|Solo en la ducha|Canto mal, pero con ganas|Nunca me van a oír
+¿Qué me molesta más?|Que mastiquen fuerte|La impuntualidad|Que me interrumpan|El desorden
+¿Qué haría si se va la luz?|Contar historias|Dormirme|Buscar velas|Quejarme hasta que vuelva
+¿Qué me llevaría en un incendio, además de a la familia?|El teléfono|Las fotos|La mascota|Los documentos
+¿Qué mascota tendría?|Perro|Gato|Algo raro, como una iguana|Ninguna, gracias
+¿Qué me tocaría hacer en un equipo de robo de película?|El cerebro del plan|Quien maneja|Quien distrae|Quien arruina todo
+¿Qué desayuno prefiero?|Huevos con frijoles|Cereal|Panqueques|Solo café
+¿Qué hago con las instrucciones de un mueble?|Las leo completas|Veo los dibujos|Las ignoro|Le pido a alguien que lo arme
+¿Qué pasaría en una película de terror conmigo?|Sobrevivo|Caigo primero|Me hago amigo del monstruo|Yo era el monstruo
+¿Qué hago si encuentro una araña en el cuarto?|La saco con cuidado|Le tiro una chancla|Grito|Le dejo el cuarto
+¿Qué viaje elegiría?|Playa todo incluido|Mochila y aventura|Ciudades y museos|Visitar a la familia
+¿Cómo es mi escritorio o mi cuarto?|Impecable|Desorden con orden|Zona de desastre|Depende de la visita
+¿Qué tanto pico aguanto?|Nada|Un poquito|Bastante|Entre más pique, mejor
+¿Qué me pondría para una fiesta de disfraces?|Superhéroe|Algo de terror|Algo hecho en casa|Iría sin disfraz
+¿Qué deporte ganaría?|Fútbol|Natación|Ajedrez|Lanzarme al sofá
+¿Qué hago cuando suena la alarma?|Me levanto|La pospongo una vez|La pospongo cinco veces|¿Cuál alarma?
+¿Qué regalo me haría más feliz?|Dinero|Una sorpresa hecha a mano|Un viaje|Ropa
+¿Qué música pondría en el carro?|Reguetón|Rock|Baladas para llorar|Cumbia
+¿Qué hago si me ponen a cocinar?|Un banquete|Lo de siempre|Huevos|Pido a domicilio
+¿Qué me haría reír más?|Que alguien se tropiece|Un chiste malo|Un video de animales|Mis propios chistes
+¿Qué soy en el chat del grupo?|Quien manda memes|Quien solo lee|Quien manda audios largos|Quien contesta tres días después
+¿Qué elegiría para siempre?|Vacaciones sin internet|Internet sin vacaciones|Comida gratis|Transporte gratis
+¿Qué me cuesta más?|Levantarme temprano|Decir que no|Guardar un secreto|Pedir perdón
+¿Qué me gustaría aprender?|Un idioma|Un instrumento|A bailar bien|Trucos de magia
+¿Qué hago con la última rebanada de pizza?|La agarro sin preguntar|Pregunto y la agarro|La parto en dos|La dejo por educación
+¿Qué bebida elijo?|Café|Refresco|Agua|Jugo natural
+¿Qué tan bien miento?|Nadie se da cuenta|Me da risa|Se me nota en la cara|Yo nunca miento
+¿Qué personaje de cuento sería?|El héroe|El villano|Quien da los consejos|Quien pasaba por ahí
+¿Cómo gasto mi dinero?|Lo ahorro|En comida|En ropa|No sé, desaparece
+¿Qué haría si fuera invisible un día?|Escuchar qué dicen de mí|Asustar a todos|Entrar gratis a todo|Dormir sin que me molesten
+`);
+
+/** Al Ojo: pregunta | respuesta en número, sin separador de miles | unidad. */
+const BANCO_OJO = lineas_(`
+¿Cuántos huesos tiene una persona adulta?|206|huesos
+¿En qué año pisó la Luna la primera persona?|1969|año
+¿En qué año cayó el Muro de Berlín?|1989|año
+¿En qué año se hundió el Titanic?|1912|año
+¿Cuántos países son miembros de la ONU?|193|países
+¿Cuántos países de África son miembros de la ONU?|54|países
+¿Cuántos departamentos tiene Guatemala?|22|departamentos
+¿Cuántos metros mide el Everest?|8849|metros
+¿Cuántos metros mide la Torre Eiffel, con todo y antenas?|330|metros
+¿A cuántos kilómetros está la Luna, en promedio?|384400|kilómetros
+¿Cuántas teclas tiene un piano?|88|teclas
+¿Cuántas casillas tiene un tablero de ajedrez?|64|casillas
+¿Cuántas fichas tiene un dominó clásico?|28|fichas
+¿Cuánto suman todos los puntos de un dado?|21|puntos
+¿Cuántos elementos tiene la tabla periódica?|118|elementos
+¿Cuántos minutos tiene un día?|1440|minutos
+¿Cuántas horas tiene una semana?|168|horas
+¿Cuántos segundos tiene un día?|86400|segundos
+¿Cuántos kilómetros recorre la luz en un segundo?|299792|kilómetros
+¿Cuántos metros se corren en un maratón?|42195|metros
+¿En qué año se fundó Google?|1998|año
+¿En qué año salió a la venta el primer iPhone?|2007|año
+¿En qué año nació YouTube?|2005|año
+¿En qué año nació WhatsApp?|2009|año
+¿En qué año se estrenó Toy Story?|1995|año
+¿En qué año se estrenó Blancanieves de Disney?|1937|año
+¿En qué año se estrenó El Rey León original?|1994|año
+¿En qué año se publicó el primer libro de Harry Potter?|1997|año
+¿En qué año fue el primer Mundial de fútbol?|1930|año
+¿En qué año fueron los primeros Juegos Olímpicos modernos?|1896|año
+¿A cuántos grados Fahrenheit hierve el agua al nivel del mar?|212|grados
+¿Cuántos ojos tiene una abeja?|5|ojos
+¿Cuántas patas tiene un cangrejo, contando las pinzas?|10|patas
+¿Cuántos capítulos suman las dos partes de Don Quijote?|126|capítulos
+¿Cuántas cuerdas tiene un arpa de concierto?|47|cuerdas
+¿En cuántos días le da Mercurio la vuelta al Sol?|88|días
+¿Cada cuántos años, más o menos, pasa el cometa Halley?|76|años
+¿Cuántos metros mide la Estatua de la Libertad con su base?|93|metros
+¿Cuántos escalones suman los lados de la pirámide de Kukulcán, con la plataforma?|365|escalones
+¿Cuántos meses dura el embarazo de una elefanta?|22|meses
+¿Cuántos días tarda en nacer un pollito?|21|días
+¿En qué año se inauguró el Canal de Panamá?|1914|año
+¿Cuántos centímetros de alto mide la Mona Lisa?|77|centímetros
+¿Cuántos años duró la Guerra de los Cien Años?|116|años
+¿A cuántos centímetros del piso está el aro de baloncesto?|305|centímetros
+¿Cuántos centímetros de ancho mide una portería de fútbol?|732|centímetros
+¿Cuántas casillas tiene un sudoku?|81|casillas
+¿Cuántos cuadritos de color tiene un cubo de Rubik?|54|cuadritos
+¿En qué año se patentó el teléfono de Bell?|1876|año
+¿Cuántos huesos tiene el cuello de una jirafa?|7|huesos
+¿En qué año se independizó Centroamérica de España?|1821|año
+¿Cuántas casillas tiene un tablero de Scrabble?|225|casillas
+`);
+
+/** Puro Cuento: frase con hueco | la verdad | mentiras para los bots y para completar opciones. */
+const BANCO_CUENTO = lineas_(`
+El animal nacional de Escocia es ____.|El unicornio|La oveja negra|El monstruo del lago|El zorro rojo|El caballo enano
+La popó de los wombats tiene forma de ____.|Cubo|Estrella|Dona|Espiral|Corazón
+En Suiza es ilegal tener solo uno de estos animales, porque se deprime: ____.|Conejillo de Indias|Pez dorado|Canario|Gato|Tortuga
+Antes de que existiera el borrador, el lápiz se borraba con ____.|Migas de pan|Cáscara de papa|Saliva y tela|Cera de abeja|Piel de limón
+Parte de las cenizas del creador del bote de Pringles está enterrada en ____.|Un bote de Pringles|Un campo de papas|Una maceta|El patio de la fábrica|Una caja fuerte
+Para no separarse mientras duermen, las nutrias marinas ____.|Se toman de las patas|Se muerden la cola|Cantan en voz baja|Se amarran con hojas de palma|Duermen por turnos
+En 1932, el ejército de Australia perdió una "guerra" contra ____.|Los emús|Los canguros|Los conejos|Las hormigas|Los cocodrilos
+Antes de los videojuegos, Nintendo empezó fabricando ____.|Naipes|Paraguas|Sandalias|Palillos chinos|Muñecas
+En la década de 1830, la salsa de tomate se vendía como ____.|Medicina|Pintura|Perfume|Tinte para el pelo|Veneno para ratas
+Los científicos creen que en Saturno llueven ____.|Diamantes|Piedras de sal|Cenizas|Bolas de hierro|Gotas de mercurio
+Según un estudio, las vacas se estresan menos cuando están con ____.|Su mejor amiga|Música clásica|Un perro|La puerta abierta|El dueño
+Antes de los autos deportivos, Lamborghini fabricaba ____.|Tractores|Bicicletas|Refrigeradoras|Máquinas de coser|Barcos de pesca
+El primer objeto que se vendió en eBay fue ____.|Un puntero láser roto|Una guitarra usada|Un reloj de bolsillo|Una muñeca sin cabeza|Una caja de discos
+La primera cámara web del mundo se instaló para vigilar ____.|Una cafetera|Una pecera|Un estacionamiento|A un perro|La puerta del jefe
+Los tiburones existen desde antes que ____.|Los árboles|El océano|La Luna|Los volcanes|Las bacterias
+La Guardia Real de Noruega nombró caballero a ____.|Un pingüino|Un reno|Un cocinero|Un niño de 6 años|Un perro de trineo
+El olor de la tierra cuando empieza a llover se llama ____.|Petricor|Terralia|Humedina|Pluviaroma|Geovapor
+En el torneo de Wimbledon, quien espanta a las palomas es ____.|Un halcón|Un robot|Un espantapájaros|Un señor con trompeta|Un gato
+Las mariposas sienten los sabores con ____.|Las patas|Las alas|Las antenas únicamente|La panza|Los ojos
+El plástico de burbujas se inventó para usarse como ____.|Papel tapiz|Colchón|Salvavidas|Ropa de invierno|Juguete
+La plastilina Play-Doh se vendía al principio para ____.|Limpiar papel tapiz|Tapar goteras|Hacer moldes dentales|Pescar|Sellar cartas
+Uno de los inventores de la máquina de algodón de azúcar era ____.|Dentista|Payaso|Peluquero|Sacerdote|Bombero
+Las huellas digitales de este animal se parecen muchísimo a las humanas: ____.|El koala|El mapache|La nutria|El oso hormiguero|El hámster
+Con el calor del verano, la Torre Eiffel ____.|Crece unos centímetros|Cambia de color|Hace un zumbido|Se cierra al mediodía|Se inclina hacia el río
+El perezoso baja del árbol más o menos una vez por semana para ____.|Hacer popó|Tomar el sol|Buscar pareja|Afilarse las uñas|Estirar las patas
+El ojo del avestruz es más grande que su ____.|Cerebro|Corazón|Huevo|Estómago|Pata
+Antes de que las naranjas fueran las comunes, muchas zanahorias eran de color ____.|Morado|Verde|Azul|Café|Rosado
+El frisbee le debe su nombre a ____.|Una fábrica de pays|Un perro famoso|Un piloto de avión|Un pueblo de Canadá|Un tipo de sombrero
+El primer videojuego que se jugó en el espacio fue ____.|Tetris|Pac-Man|Space Invaders|Mario Bros|El solitario
+La isla japonesa de Okunoshima es famosa porque está llena de ____.|Conejos|Muñecas|Monos|Relojes|Pavos reales
+La palabra "robot" viene de una palabra checa que significa ____.|Trabajo forzado|Hombre de lata|Sin alma|Ayudante|Máquina que camina
+La palabra "músculo" viene de una palabra en latín que significa ____.|Ratoncito|Cuerda|Montaña|Pan duro|Piedra
+Los cuervos pueden recordar durante años ____.|La cara de quien los trató mal|Cualquier canción|Los días de lluvia|El color de un carro|Su propio nombre
+En Australia hay un lago natural de color ____.|Rosa|Negro|Dorado|Morado|Blanco como leche
+En Finlandia se celebra el campeonato mundial de ____.|Cargar a la esposa|Dormir en la nieve|Gritarle a un árbol|Comer pescado crudo|Quedarse callado
+En una colina de Inglaterra, cada año la gente se lanza a perseguir ____.|Un queso|Una gallina|Un barril de miel|Un sombrero|Una rueda de fuego
+La rana de bosque de Norteamérica pasa el invierno ____.|Congelada|Dentro de un tronco con miel|En casas ajenas|Bajo la arena del mar|Migrando a pie
+Entre los caballitos de mar, quien queda embarazado es ____.|El macho|El más viejo|Nadie, nacen de algas|Cualquiera de los dos|El más grande
+La sangre de los pulpos es de color ____.|Azul|Verde|Negro|Transparente|Morado
+El inventor de la primera máquina expendedora, en la antigua Grecia, la hizo para vender ____.|Agua bendita|Vino|Aceitunas|Flores|Pan
+`);
+
+/** Emojis: categoría -> emojis | respuesta | otras respuestas válidas. */
+const BANCO_EMOJIS = {
+  'Película': lineas_(`
+🦁👑|El Rey León|Rey León
+🧜‍♀️🌊🐠|La Sirenita|Sirenita|Ariel
+🚢🧊💔|Titanic|El Titanic
+🕷️👨|El Hombre Araña|Spiderman|Hombre araña
+🦇👨🌃|Batman|El hombre murciélago
+🤠🚀🧸|Toy Story|Historia de juguetes
+🐠🔍🌊|Buscando a Nemo|Nemo
+❄️👸⛄|Frozen|Frozen una aventura congelada
+👻🚫🔫|Los Cazafantasmas|Cazafantasmas|Ghostbusters
+🦖🏞️🚙|Parque Jurásico|Jurassic Park|Jurassic World
+🧙‍♂️⚡👓|Harry Potter
+💍🌋🧝|El Señor de los Anillos|Señor de los anillos
+🐼🥋|Kung Fu Panda
+🏠🎈👴|Up|Up una aventura de altura
+👨‍🍳🐀🇫🇷|Ratatouille
+💀🎸🌼|Coco
+🐘🎪👂|Dumbo
+🏴‍☠️🌊💀|Piratas del Caribe
+👠🎃🕛|Cenicienta|La Cenicienta
+🍎👸7️⃣|Blancanieves|Blancanieves y los siete enanos
+🌹👹👸|La Bella y la Bestia|Bella y Bestia
+🧞‍♂️🪔🐒|Aladdín|Aladino
+👽🚲🌕|E.T.|ET el extraterrestre|El extraterrestre
+🦈🏖️😱|Tiburón|Jaws
+👦🏠🎄|Mi Pobre Angelito|Solo en casa|Home alone
+😡😢😄🧠|Intensamente|Inside Out|Del revés
+🏎️⚡|Cars|Rayo McQueen
+🟡👖🍌|Minions|Los Minions|Mi villano favorito
+🧟‍♂️⚡🔩|Frankenstein
+🤥👃🪵|Pinocho
+  `),
+  'Dicho': lineas_(`
+🐦✋💯🪰|Más vale pájaro en mano que cien volando|Más vale pájaro en mano|Pájaro en mano
+🐴🎁🦷❌|A caballo regalado no se le mira el diente|A caballo regalado no se le miran los dientes|A caballo regalado
+🐶🗣️🦷❌|Perro que ladra no muerde|Perro ladrador poco mordedor
+🦐😴🌊|Camarón que se duerme se lo lleva la corriente|Camarón que se duerme
+👁️❌💗❌|Ojos que no ven, corazón que no siente|Ojos que no ven
+🌅🙏💪|Al que madruga Dios le ayuda|A quien madruga Dios le ayuda|Al que madruga Dios lo ayuda
+🐒👗🐒|Aunque la mona se vista de seda, mona se queda|Aunque la mona se vista de seda
+🔪🏠🪵|En casa de herrero, cuchillo de palo|En casa de herrero cuchillo de palo|En casa de herrero azadón de palo
+👄🐟💀|Por la boca muere el pez|El pez por la boca muere
+🪰👄🔒|En boca cerrada no entran moscas|Boca cerrada
+  `),
+  'Comida': lineas_(`
+🔥🐶🌭|Hot dog|Perro caliente|Perrito caliente|Shuco
+🥑🥣🧅|Guacamole|Guacamol
+🌽🍿🎬|Palomitas|Poporopos|Palomitas de maíz|Popcorn|Canguil|Crispetas
+🍌✂️🍨|Banana split|Banana esplit
+🍚🐟🇯🇵|Sushi
+🍫🥛☕|Chocolate caliente|Chocolate con leche|Chocolate
+🍋💧🧊|Limonada|Agua de limón
+🥖🧄🧈|Pan con ajo|Pan de ajo
+🍝🍅🧀|Espagueti|Espaguetis|Pasta|Fideos
+  `),
+  'Personaje': lineas_(`
+🧽🍍🌊|Bob Esponja
+🐭🩳👧|Mickey Mouse|Mickey|Ratón Mickey
+🎅🎁🛷|Santa Claus|Papá Noel|Santa|San Nicolás
+🧛🦇🩸|Drácula|Conde Drácula|Vampiro
+👧🔴🐺|Caperucita Roja|Caperucita
+🍄👨🔧|Mario Bros|Mario|Super Mario
+🟡👻🍒|Pac-Man|Pacman|Comecocos
+🦸‍♂️🔴💎☀️|Superman
+🐻🍯🎈|Winnie Pooh|Pooh|Winnie the Pooh
+🕵️🔍🎻|Sherlock Holmes|Sherlock
+🦷🧚💰|El Hada de los Dientes|Hada de los dientes|El ratón Pérez|Ratón Pérez
+  `)
+};
+
+/** Adivinanzas: texto (/ separa los versos) | respuesta | otras respuestas válidas. */
+const BANCO_ADIVINANZAS = lineas_(`
+Oro parece, / plata no es. / ¿Qué es?|El plátano|Banano|Banana|Guineo
+Blanco por dentro, / verde por fuera. / Si quieres que te lo diga, / espera.|La pera
+Agua pasa por mi casa, / cate de mi corazón. / Si no me adivinas, / eres un gran cabezón.|El aguacate|Palta
+Tiene dientes y no come, / tiene cabeza y no es hombre.|El ajo
+Redondo, redondo, / barril sin fondo.|El anillo|Aro
+Una señora muy aseñorada, / con muchos remiendos / y ninguna puntada.|La gallina
+Tengo agujas y no sé coser, / tengo números y no sé leer.|El reloj
+Todos pasan por mí, / yo nunca paso por nadie. / Todos preguntan por mí, / yo no pregunto por nadie.|La calle|Camino|Carretera
+Blanca por dentro, / roja por fuera, / crujo si me muerdes / y fui tentación primera.|La manzana
+Vuelo de noche, / duermo en el día / y nunca verás plumas / en el ala mía.|El murciélago
+Cuanto más le quitas, / más grande se hace.|El hoyo|Agujero|Hueco|Pozo
+Tiene ojos y no ve, / tiene agua y no la bebe, / tiene carne y no la come, / tiene barba y no es hombre.|El coco
+Lana sube, / lana baja.|La navaja
+Siempre me dicen algo, / aunque muy humilde soy. / No soy señor y me nombran / con la nobleza del don.|El algodón
+De día se esconde / y de noche sale, / cambia de forma / y nunca se cae.|La luna
+Si me nombras, desaparezco. / ¿Quién soy?|El silencio
+Te sigue a todas partes, / pero no pesa nada. / Con el sol aparece / y a oscuras no hay nada.|La sombra
+Entre más seca, / más se moja.|La toalla
+Tiene cuello y no cabeza, / tiene brazos y no manos.|La camisa|Suéter|Camiseta|Blusa
+Vuela sin alas, / silba sin boca, / pega sin manos / y no se le toca.|El viento|Aire
+Sube llena, / baja vacía. / Si no te apuras, / la sopa se enfría.|La cuchara
+Es tuyo, / pero lo usan los demás / mucho más que tú.|Tu nombre|Mi nombre|El nombre
+Llevo mi casa al hombro, / camino sin una pata / y voy marcando mi huella / con un hilito de plata.|El caracol
+Con mi cara colorada, / mi ojo negro / y mi vestido verde, / el campo alegro.|La amapola
+Tengo ciudades sin casas, / montañas sin árboles / y ríos sin agua.|El mapa|Globo terráqueo
+Tiene patas y no camina, / tiene respaldo y no es amigo.|La silla|Sillón
+Se rompe sin tocarla, / basta con no cumplirla.|La promesa
+Mientras más caliente está, / más fresco es.|El pan
+Lloro sin tener ojos, / vuelo sin tener alas.|La nube
+¿Qué cosa sube siempre / y nunca baja?|La edad|Los años
+Tengo teclas y no abro puertas, / tengo cola y no soy animal.|El piano|Piano de cola
+Soy alta cuando soy joven / y bajita cuando soy vieja. / Brillo con mi propia llama.|La vela|Candela|Candelas
+Treinta caballitos blancos / en una colina roja: / corren, muerden, / se quedan quietos.|Los dientes|Dientes
+Cinco hermanos muy unidos / que no se pueden mirar. / Cuando riñen, aunque quieras, / no los puedes separar.|Los dedos|Dedos
+Va al agua y no se moja, / va al fuego y no se quema, / va al suelo y no se ensucia.|La sombra
+Me abres y no soy puerta, / me hojeas y no soy árbol.|El libro|Cuaderno
+En el cielo soy de agua, / en la tierra soy de polvo, / en las iglesias, de humo / y en los ojos, una mancha blanca.|La nube
+Adivina quién soy: / cuanto más lavo, / más sucia voy.|El agua
+Soy un palito / muy derechito / y encima de la frente / tengo un mosquito.|La letra i|La i|i
+Tiene corona y no es rey, / tiene escamas y no es pez.|La piña|Ananá
+`);
