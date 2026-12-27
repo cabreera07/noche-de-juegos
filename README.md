@@ -36,7 +36,7 @@ Si después cambias `Code.gs`, usa **Implementar → Administrar implementacione
 
 1. Sube el contenido de esta carpeta a un repositorio de GitHub.
 2. **Settings → Pages → Deploy from a branch → main / (root)**.
-3. Abre el enlace en el iPad, toca **Con pantalla principal** y luego **Iniciar Show**. Los demás escanean el QR. Después de ese toque, la pantalla solo se mira.
+3. Abre el enlace en el iPad, toca **Crear con esta pantalla** y luego **Empezar**. Los demás escanean el QR. Después de ese toque, la pantalla solo se mira.
 
 El QR usa la dirección donde está abierta la página, así que no sirve si abres `index.html` directamente desde la carpeta.
 
@@ -44,8 +44,8 @@ El QR usa la dirección donde está abierta la página, así que no sirve si abr
 
 Cada vez que alguien crea una partida se abre una mesa nueva con su código de 6 letras y números, su enlace (`?sala=CÓDIGO`) y su QR. Jugadores, puntos, juego, control, reacciones y títulos son solo de esa mesa.
 
-- **Entrar:** escaneando el QR, con el enlace o escribiendo el código en la portada. El botón **📲 Invitar** muestra el QR y comparte el enlace desde cualquier celular.
-- **Si se cierra la pantalla:** la portada ofrece volver a la última mesa. Los puntos siguen ahí.
+- **Entrar:** escaneando el QR, con el enlace o escribiendo el código en la portada (al completarlo entra solo). Quien ya jugó en ese celular entra directo con su mismo nombre y avatar; los demás solo escriben su nombre. El botón **📲 Invitar** muestra el QR y comparte el enlace desde cualquier celular.
+- **Si se cierra la pantalla o el celular:** la portada ofrece volver a la última partida. Los puntos siguen ahí.
 - **Caducidad:** al crear una mesa se borran las que llevan 12 horas sin uso y las vacías de más de 30 minutos. Caben 20 abiertas (`MAX_MESAS`).
 - **Límite real:** Google permite unas 30 peticiones simultáneas por cuenta. Con muchas mesas llenas a la vez las pantallas responderán más lento.
 - Las preguntas usadas se marcan para todas las mesas, así que dos partidas simultáneas no comparten preguntas hasta que se acaban.
@@ -53,10 +53,10 @@ Cada vez que alguien crea una partida se abre una mesa nueva con su código de 6
 
 ## Sin pantalla principal o a distancia
 
-En la portada, **Solo con celulares** crea la mesa y te deja dentro con el control. Comparte el enlace con **📲 Invitar**.
+En la portada, **Crear partida** crea la mesa y te deja dentro con el control. Comparte el enlace con **📲 Invitar**.
 
 - Cada celular muestra preguntas, resultados completos, podio y reacciones. No hay música ni narrador: eso suena solo en la pantalla.
-- También se puede mezclar: unos frente a la TV y otros lejos. Para sumar una pantalla después, escribe el código en ella y toca **Usar este aparato como pantalla**.
+- También se puede mezclar: unos frente a la TV y otros lejos. Para sumar una pantalla después, toca en ella **Conectar esta pantalla a una partida** y escribe el código.
 - **El Impostor:** quien esté lejos puede escribir su pista. **Mímica** necesita videollamada y **Palabra Prohibida**, al menos llamada; se pueden quitar del mix.
 
 ## Jugadores y bots
@@ -140,7 +140,7 @@ La hoja incluye 106 preguntas de más probable, 120 palabras de impostor, 90 fra
 |---|---|
 | Punto rojo en la esquina | No hay conexión con el Web App. Revisa que el acceso sea "Cualquier persona" y que hayas hecho el paso 2. |
 | La partida quedó atorada | Ejecuta `limpiarEstado` en Apps Script. Cierra todas las mesas abiertas y conserva la hoja. |
-| No se oye nada en el iPad | Toca **Iniciar Show** y revisa el volumen y el modo silencio. |
+| No se oye nada en el iPad | Toca **Empezar** y revisa el volumen y el modo silencio. |
 | Cambié el código y no se nota | Publica una **nueva versión** de la implementación. |
 
 El enlace del servidor es público y no pide contraseña, pensado para jugar entre conocidos. No guardes datos personales en la hoja.

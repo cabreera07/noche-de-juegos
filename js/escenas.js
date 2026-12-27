@@ -16,7 +16,7 @@
     };
     const orden = () => S.players.filter((p) => p.joined || p.puntos).sort((a, b) => b.puntos - a.puntos);
     const ficha = (id, extra = '') => `<span class="ficha" style="--c:${color(id)}"><b>${esc(jugador(id).avatar)}</b>${esc(jugador(id).nombre)}${extra}</span>`;
-    const cabecera = (r) => `<div class="tema"><span>${JUEGOS[S.game].icono} ${esc(JUEGOS[S.game].corto)}</span>${r && r.categoria ? `<span class="categoria">${esc(r.categoria)}</span>` : ''}${S.plan && S.plan.total > 1 ? `<span class="ronda-n ${S.plan.doble ? 'doble' : ''}">${S.plan.doble ? '🔥 Última ronda: puntos dobles' : S.plan.sigue ? `Ronda ${S.plan.n} de ${S.plan.total}` : 'Última ronda'}</span>` : ''}</div>`;
+    const cabecera = (r) => `<div class="tema"><span class="tema-juego">${JUEGOS[S.game].icono} ${esc(JUEGOS[S.game].corto)}</span>${r && r.categoria ? `<span class="categoria">${esc(r.categoria)}</span>` : ''}${S.plan && S.plan.total > 1 ? `<span class="ronda-n ${S.plan.doble ? 'doble' : ''}">${S.plan.doble ? '🔥 Última ronda: puntos dobles' : S.plan.sigue ? `Ronda ${S.plan.n} de ${S.plan.total}` : 'Última ronda'}</span>` : ''}</div>`;
     const reloj = () => '<div class="reloj" hidden><strong></strong><div class="focos" aria-hidden="true"></div></div>';
 
     function barras(conteo, destacados) {

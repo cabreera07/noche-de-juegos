@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, PAQUETES, $, $$, esc, completar, toast, ahora, api, mando, cuentaMix, finLectura, numero, versos, sala, perderMesa } = window.NDJ;
+  const { pintarFondo, JUEGOS, PAQUETES, $, $$, esc, completar, toast, ahora, api, mando, cuentaMix, finLectura, numero, versos, sala, perderMesa } = window.NDJ;
   const CLAVE = 'ndj_jugador';
   // Deja que la pantalla principal revele primero; sin ella basta un momento de suspenso.
   const retrasoPodio = () => (S.pantalla ? 13500 : 2500);
@@ -40,8 +40,9 @@
   async function elegirPerfil(aviso = '') {
     sync.detener();
     S = null; firma = '';
+    pintarFondo('');
     $('#reacciones').hidden = true;
-    $('#player').classList.remove('decidiendo', 'hay-mas');
+    $('#player').classList.remove('decidiendo', 'hay-mas', 'eligiendo');
     mando.ocultar();
     $('#player-barra').innerHTML = '';
     $('#player-main').className = 'player-main';
@@ -57,17 +58,31 @@
       $('#player-main').innerHTML = `<form id="registro" class="registro" novalidate>
         <p class="mesa-codigo">Mesa <b>${esc(sala)}</b></p><label for="nombre">¿Cómo te llamas?</label>
         <input id="nombre" name="nombre" maxlength="${d.largo}" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Tu nombre" value="${esc(yo.nombre || '')}">
-        <fieldset><legend>Elige tu avatar</legend><div class="avatares">${d.avatares.map((a) => `<label class="avatar" title="${dueno(a) ? `Lo tiene ${esc(dueno(a).nombre)}` : ''}">
+        <p class="error" role="alert">${esc(aviso)}</p>
+        <button class="btn btn-principal btn-entrar">Entrar</button>
+        <fieldset><legend>Si quieres, cambia tu avatar</legend><div class="avatares">${d.avatares.map((a) => `<label class="avatar" title="${dueno(a) ? `Lo tiene ${esc(dueno(a).nombre)}` : ''}">
           <input type="radio" name="avatar" value="${a}" ${a === elegido ? 'checked' : ''} ${dueno(a) ? 'disabled' : ''}><span>${a}</span></label>`).join('')}
           <button type="button" class="avatar" data-accion="azar" aria-label="Avatar al azar"><span>🎲</span></button></div></fieldset>
-        <p class="error" role="alert">${esc(aviso)}</p>
-        <button class="btn btn-principal btn-entrar">Entrar</button></form>
+        </form>
         <button class="btn-texto" data-ir="">Volver</button>`;
       $('#registro').addEventListener('submit', enviarRegistro);
     } catch (e) {
       const detalle = e.name !== 'Error' ? 'Revisa tu conexión a internet.' : esc(e.message);
       $('#player-main').innerHTML = `${mensaje('📡', 'No se pudo conectar', detalle)}<button class="btn btn-principal" data-accion="reintentar">Reintentar</button>`;
     }
+  }
+
+  /** Quien ya jugó en este celular entra directo con su nombre; si algo lo impide, sale el formulario. */
+  async function entrarDirecto() {
+    $('#player-main').innerHTML = mensaje('⏳', `Entrando como ${esc(yo.nombre)}`);
+    try {
+      const d = await api.get({ action: 'players' });
+      if (d.sinMesa) { perderMesa(d.error); return; }
+      if (!d.ok) throw new Error(d.error);
+      const libres = d.avatares.filter((a) => !d.ocupados.some((p) => p.avatar === a));
+      await registrar(yo.nombre, libres.includes(yo.avatar) ? yo.avatar : libres[Math.floor(Math.random() * libres.length)]);
+      toast(`Entraste como ${yo.nombre}.`);
+    } catch (e) { elegirPerfil(e.name === 'Error' ? e.message : ''); }
   }
 
   async function enviarRegistro(e) {
@@ -258,9 +273,9 @@
     const r = S.r;
     if (S.phase === 'LOBBY') {
       const mesa = `<div class="en-mesa" aria-label="En la mesa">${S.players.filter((p) => p.joined).map((p) => ficha(p.id)).join('')}</div>`;
-      if (S.mando) return (S.equipos ? '' : mesa) + mando.lobby(S, listaEquipos(true));
+      if (S.mando) return mando.lobby(S);
       const c = S.players.find((p) => p.id === S.control);
-      return mensaje('🎉', 'Ya estás dentro', c && c.online ? `${esc(c.nombre)} elige el juego desde su celular.` : 'Alguien tiene que tomar el control para empezar.')
+      return mensaje(esc(jugador(yo.id).avatar), 'Ya estás dentro', c && c.online ? `${esc(c.nombre)} elige el juego desde su celular.` : 'Alguien tiene que tomar el control para empezar.')
         + (S.paquete ? `<p class="nota">Preguntas: <b>${esc(PAQUETES[S.paquete])}</b></p>` : '')
         + (S.equipos ? `${listaEquipos()}<button class="btn btn-chico btn-borde" data-accion="miequipo">Cambiarme de equipo</button>` : mesa) + '<button class="btn btn-borde" data-invitar>📲 Invitar a más personas</button>';
     }
@@ -289,7 +304,7 @@
       if (S.phase === 'ROLES') return `<p class="pregunta-movil">Categoría: <b>${esc(r.categoria)}</b></p>
         <button class="rol" id="rol"><span class="rol-tapa"><b>🫣</b>Mantén presionado para ver tu rol</span>
         <span class="rol-secreto ${r.esImpostor ? 'es-impostor' : ''}">${r.esImpostor ? `<strong>ERES EL IMPOSTOR</strong><small>Tu pista:</small><em>${esc(r.pista)}</em>` : `<small>La palabra es</small><strong>${esc(r.palabra)}</strong>`}</span></button>
-        <p class="nota">${r.empieza === yo.id ? '<b>Tú empiezas.</b> Di una pista corta.' : `Empieza ${esc(jugador(r.empieza).nombre)}.`} Suelta para ocultar tu rol. <span data-reloj></span></p>
+        <p class="nota">${r.empieza === yo.id ? '<b>Tú empiezas.</b> Di una pista corta.' : `Empieza ${esc(jugador(r.empieza).nombre)}.`} Suelta para ocultar tu rol.</p>
         <div data-turnos></div>
         ${r.miPista ? '' : `<form class="libre" data-libre="pista" novalidate><label for="libre">¿Juegan a distancia? Escribe tu pista en tu turno</label>
         <input id="libre" type="text" maxlength="${r.largo}" autocomplete="off" enterkeyhint="send"><p class="error" role="alert"></p><button class="btn btn-borde">Mandar pista</button></form>`}`;
@@ -314,7 +329,7 @@
       const vetadas = (w) => (w.no ? `<ul class="vetadas" aria-label="Palabras prohibidas">${w.no.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
       if (r.soyJuez && S.phase === 'ACTING') {
         const w = r.palabras[0];
-        return `<div class="actor"><div class="actor-info"><span data-reloj></span><span>👮 Vigila a ${quien}</span></div>
+        return `<div class="actor"><div class="actor-info"><span>👮 Vigila a ${quien}</span></div>
           <div class="actor-palabra"><strong>${esc(w.palabra)}</strong>${vetadas(w)}</div>
           <button class="btn btn-peligro btn-falta" data-falta="${r.idx}" ${cantada === r.idx ? 'disabled' : ''}>🚫 ¡La dijo!</button><p class="nota">Tócalo si dice la palabra, una prohibida o parte de ellas. No des pistas.</p></div>`;
       }
@@ -326,14 +341,14 @@
       }
       if (S.phase === 'READY') return `${mimica ? mensaje('🙌', 'Te toca actuar', 'Sin hablar y sin hacer sonidos. Solo tú verás las palabras.') : mensaje('🗣️', 'Te toca describir', 'Haz que adivinen la palabra sin decirla, ni las prohibidas, ni partes de ellas.')}<button class="btn btn-principal btn-enorme" data-accion="listo">¡Estoy listo!</button>`;
       const w = palabraActual();
-      return `<div class="actor"><div class="actor-info"><span data-reloj></span><span>${palabra.hechas} ${palabra.hechas === 1 ? 'acierto' : 'aciertos'}</span></div>
+      return `<div class="actor"><div class="actor-info"><span>${palabra.hechas} ${palabra.hechas === 1 ? 'acierto' : 'aciertos'}</span></div>
         <div class="actor-palabra">${w ? `${w.categoria ? `<small>${esc(w.categoria)}</small>` : ''}<strong>${esc(w.palabra)}</strong>${vetadas(w)}` : '<small>Cargando la siguiente</small>'}</div>
         <button class="btn btn-si" data-palabra="si" ${w ? '' : 'disabled'}>✅ Acertaron</button>
         <button class="btn btn-borde" data-palabra="no" ${w ? '' : 'disabled'}>⏭️ Pasar</button>${mimica || r.jueces.length ? '' : `<button class="btn-texto" data-palabra="falta" ${w ? '' : 'disabled'}>🚫 Se me salió una prohibida</button>`}</div>`;
     }
     if (S.game === 'prefieres') {
       if (voto !== null) return espera(`Prefieres: ${esc(r.opciones[voto])}`);
-      return `<p class="pregunta-movil"><b>¿Qué prefieres?</b> <span class="reloj-movil" data-reloj></span></p>
+      return `<p class="pregunta-movil"><b>¿Qué prefieres?</b></p>
         <div class="botones-trivia botones-lados">${['A', 'B'].map((l) => `<button class="opcion op-${l}" data-valor="${l}"><span>${esc(r.opciones[l])}</span></button>`).join('<em>o</em>')}</div>`;
     }
     if (S.game === 'basta') {
@@ -344,30 +359,30 @@
           <button class="btn btn-principal btn-basta">✋ ¡BASTA!</button><button type="button" class="btn-texto" data-accion="entregar">Entregar así, con espacios vacíos</button></form>`;
       }
       if (voto !== null) return espera('Revisión enviada');
-      return `<p class="pregunta-movil"><b>Letra ${esc(r.letra)}.</b> Toca lo que no valga <span class="reloj-movil" data-reloj></span></p>
+      return `<p class="pregunta-movil"><b>Letra ${esc(r.letra)}.</b> Toca lo que no valga</p>
         ${tablero(r.tablero, (x, i, clase, cuerpo) => (x.id === yo.id || x.mala ? '' : `<button class="${clase}" data-tachar="${i}:${esc(x.id)}" aria-pressed="false" style="--c:${color(x.id)}">${cuerpo}</button>`))}
         <button class="btn btn-principal" data-accion="revisado">Listo</button>`;
     }
     if (S.game === 'trivia') {
       if (voto !== null) return espera(`Marcaste ${voto}: ${esc(r.opciones[voto])}`);
-      return `<p class="pregunta-movil">${esc(r.pregunta)} <span class="reloj-movil" data-reloj></span></p>
+      return `<p class="pregunta-movil">${esc(r.pregunta)}</p>
         <div class="botones-trivia">${['A', 'B', 'C', 'D'].map((l) => `<button class="opcion op-${l}" data-valor="${l}"><strong>${l}</strong><span>${esc(r.opciones[l])}</span></button>`).join('')}</div>`;
     }
     if (S.game === 'conoces') {
       const mio = r.sobre === yo.id;
       if (voto !== null) return espera(`${mio ? 'Contestaste' : 'Crees que dirá'}: ${esc(r.opciones[voto])}`);
-      return `<p class="pregunta-movil"><b>${mio ? 'Es sobre ti. Contesta con la verdad.' : `¿Qué contestará ${esc(jugador(r.sobre).avatar)} ${esc(jugador(r.sobre).nombre)}?`}</b> <span class="reloj-movil" data-reloj></span><br>${esc(r.pregunta)}</p>
+      return `<p class="pregunta-movil"><b>${mio ? 'Es sobre ti. Contesta con la verdad.' : `¿Qué contestará ${esc(jugador(r.sobre).avatar)} ${esc(jugador(r.sobre).nombre)}?`}</b><br>${esc(r.pregunta)}</p>
         <div class="botones-trivia">${['A', 'B', 'C', 'D'].map((l) => `<button class="opcion op-${l}" data-valor="${l}"><strong>${l}</strong><span>${esc(r.opciones[l])}</span></button>`).join('')}</div>`;
     }
     if (S.game === 'ojo') {
       if (voto !== null) return espera(`Dijiste ${esc(numero(voto, r.unidad))}`);
-      return `<p class="pregunta-movil">${esc(r.pregunta)} <span class="reloj-movil" data-reloj></span></p>
+      return `<p class="pregunta-movil">${esc(r.pregunta)}</p>
         <form class="libre" data-libre="numero" novalidate><label for="libre">${/^año$/i.test(r.unidad) ? 'Tu año' : `Tu cálculo, en ${esc(r.unidad)}`}</label>
         <input id="libre" type="text" inputmode="decimal" maxlength="15" autocomplete="off" enterkeyhint="send"><button class="btn btn-principal">Enviar</button></form>`;
     }
     if (S.game === 'emojis' || S.game === 'adivinanza') {
       if (voto !== null) return espera(voto ? '¡Le atinaste!' : 'Te rendiste');
-      return `<p class="pregunta-movil">${r.categoria ? `<b>${esc(r.categoria)}</b> ` : ''}<span class="reloj-movil" data-reloj></span></p>
+      return `<p class="pregunta-movil">${r.categoria ? `<b>${esc(r.categoria)}</b> ` : ''}</p>
         ${S.game === 'emojis' ? `<p class="emojis">${esc(r.pregunta)}</p>` : `<p class="pregunta-movil verso">${versos(r.pregunta)}</p>`}<p class="ayuda" data-ayuda></p>
         <form class="libre" data-libre="intento" novalidate><label for="libre">¿Qué es? Puedes intentar las veces que quieras</label>
         <input id="libre" type="text" maxlength="100" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send"><p class="error" role="alert"></p><button class="btn btn-principal">Responder</button></form>
@@ -377,7 +392,7 @@
       if (S.phase === 'WRITING') {
         const t = r.miTexto !== null && r.miTexto !== undefined ? r.miTexto : enviado;
         if (t !== null) return `<p class="pregunta-movil">${completar(r.pregunta, t)}</p>${espera('Mentira enviada')}`;
-        return `<p class="pregunta-movil">${completar(r.pregunta)} <span class="reloj-movil" data-reloj></span></p>
+        return `<p class="pregunta-movil">${completar(r.pregunta)}</p>
           <form class="libre" data-libre="texto" novalidate><label for="libre">Inventa algo que suene verdadero</label>
           <input id="libre" type="text" maxlength="${r.largo}" autocomplete="off" autocapitalize="sentences" enterkeyhint="send"><button class="btn btn-principal">Enviar mi mentira</button></form>`;
       }
@@ -388,14 +403,22 @@
     return '';
   }
 
+  /** Qué se juega, en qué ronda van y cuánto tiempo queda: siempre en el mismo lugar. */
+  function franja() {
+    if (!S.r) return '';
+    const p = S.plan;
+    const ronda = !p || p.total < 2 ? '' : p.doble ? '🔥 Vale doble' : `Ronda ${p.n}/${p.total}`;
+    return `<div class="franja"><button data-reglas="${S.game}" aria-label="Cómo se juega ${esc(JUEGOS[S.game].corto)}">${JUEGOS[S.game].icono} <b>${esc(JUEGOS[S.game].corto)}</b><i>?</i></button><span>${ronda}</span><strong data-reloj></strong></div>${S.r.endsAt ? '<div class="tiempo" aria-hidden="true"><i data-tiempo></i></div>' : ''}`;
+  }
+
   function pintarBarra() {
     const p = jugador(yo.id);
     const oculto = S.phase === 'REVEAL' && Date.now() < reveladoEn.en;
     if (!oculto || puntosVistos === null) puntosVistos = oculto ? p.puntos - ((S.r && S.r.gane) || 0) : p.puntos;
     const html = `<span class="ficha" style="--c:${color(yo.id)}"><b>${esc(p.avatar)}</b><span>${esc(p.nombre)}</span></span><strong>${puntosVistos}</strong>
-      ${S.mando ? '<button class="btn-control" data-mando="abrir">🎮 Control</button>' : S.r ? '' : '<button class="btn-texto" data-accion="cambiar" aria-label="Cambiar nombre y avatar">✏️ Editar</button>'}<span class="conexion" data-estado="ok" role="status" aria-label="Conectado"></span>`;
+      ${S.mando ? '<button class="btn-control" data-mando="abrir">🎮 Control</button>' : S.r ? '' : '<button class="btn-texto" data-accion="cambiar" aria-label="Cambiar nombre y avatar">✏️ Editar</button>'}<span class="conexion" data-estado="ok" role="status" aria-label="Conectado"></span>${franja()}`;
     const b = $('#player-barra');
-    if (b.dataset.html !== html || !b.innerHTML) { b.innerHTML = html; b.dataset.html = html; }
+    if (b.dataset.html !== html || !b.innerHTML) { b.innerHTML = html; b.dataset.html = html; ponerReloj(); }
   }
 
   /** El estado con la forma que esperan las escenas de la pantalla principal. */
@@ -405,6 +428,7 @@
 
   function pintar() {
     if (!S) return;
+    pintarFondo(S.r ? S.game : '');
     escenas.usar(paraEscena());
     leyendo = S.phase === 'VOTING' && ahora() < finLectura(S.r);
     pintarBarra();
@@ -441,11 +465,13 @@
     const decide = !!r && !S.yo.paused && !voto && !(envio && envio.k === clave()) && !leyendo
       && ['VOTING', 'PICKING', 'ANSWERING', 'WRITING', 'REVIEW'].includes(S.phase) && !!$('#player-main [data-valor], #player-main [data-libre], #player-main [data-hoja], #player-main [data-accion=revisado]');
     $('#player').classList.toggle('decidiendo', decide);
+    $('#player').classList.toggle('eligiendo', S.phase === 'LOBBY' && !!S.mando);
     masAbajo();
     mando.pintar(S, {
       oculto: Date.now() < (S.phase === 'PODIUM' ? podioEn : S.phase === 'REVEAL' ? reveladoEn.en : 0),
       libre: !r || S.yo.paused || voto || !!(envio && envio.k === clave()),
-      actor: !!(r && r.soyActor)
+      actor: !!(r && r.soyActor),
+      equipos: listaEquipos(true)
     });
     cuentaMix(S.plan);
   }
@@ -515,13 +541,19 @@
     if (S) cuentaMix(S.plan);
     if (S && leyendo && ahora() < finLectura(S.r)) pintar();
     if (S && leyendo && ahora() >= finLectura(S.r)) { if (navigator.vibrate) navigator.vibrate(60); pintar(); }
+    ponerReloj();
+    if (S && S.r && S.r.endsAt) entregarSola();
+  }
+  function ponerReloj() {
     if (!S || !S.r || !S.r.endsAt) return;
-    const seg = Math.ceil(Math.min(S.r.total, Math.max(0, S.r.endsAt - ahora())) / 1000);
+    const resta = Math.min(S.r.total, Math.max(0, S.r.endsAt - ahora()));
+    const barra = $('[data-tiempo]');
+    if (barra) barra.style.transform = `scaleX(${resta / S.r.total})`;
+    const seg = Math.ceil(resta / 1000);
     $$('[data-reloj]').forEach((el) => {
       el.textContent = `${seg} s`;
       el.classList.toggle('urgente', seg <= 10);
     });
-    entregarSola();
   }
 
   function alCambiar(nuevo) {
@@ -607,7 +639,7 @@
     addEventListener('scroll', masAbajo, { passive: true });
     addEventListener('resize', masAbajo);
     setInterval(relojes, 250);
-    if (!yo.id) { elegirPerfil(); return; }
+    if (!yo.id) { if (yo.nombre) entrarDirecto(); else elegirPerfil(); return; }
     $('#player-main').innerHTML = mensaje('⏳', 'Entrando');
     sync.iniciar();
   }

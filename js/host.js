@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, PAQUETES, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, toast, ahora, api, audio, director, cuentaMix, finLectura, sala, qr, enlaceMesa, perderMesa } = window.NDJ;
+  const { naipe, pintarFondo, JUEGOS, PAQUETES, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, toast, ahora, api, audio, director, cuentaMix, finLectura, sala, qr, enlaceMesa, perderMesa } = window.NDJ;
   // Cada juego tiene su música; con dos pistas se alternan.
   const PISTAS = { inicio: ['inicio'], mas: ['mas', 'mas_2'], impostor: ['impostor', 'impostor_2'], locas: ['locas'], mimica: ['mimica'], trivia: ['trivia'], conoces: ['mas_2'], ojo: ['trivia'], cuento: ['locas'], emojis: ['mas'], adivinanza: ['trivia'], prefieres: ['mas'], prohibida: ['mimica'], basta: ['trivia'] };
   // Frases de los juegos nuevos. Si la hoja Frases_Host trae alguno de estos eventos, manda la hoja.
@@ -224,10 +224,9 @@
         <h2>Escaneen para entrar</h2>
         <p class="enlace">o entren a ${esc(enlaceMesa().replace(/^https?:\/\//, '').replace(/\/?\?.*/, ''))} con el código</p><p class="codigo">${esc(sala)}</p></div>
       <div class="lobby-juegos"><h2>${titulo}</h2>${nota ? `<p class="lobby-nota">${nota}${S.paquete ? ` <b class="paquete">${esc(PAQUETES[S.paquete])}</b>` : ''}</p>` : ''}
-        <div class="lista-juegos">${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-juego="${k}" ${!alcanza(k, n) ? 'disabled' : ''}>
-          <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].nombre)}</strong><small>${esc(JUEGOS[k].nota)}</small></div></button>`).join('')}</div>
-        <button class="btn btn-principal btn-chico" data-mix ${n ? '' : 'disabled'}>🎉 Mix de juegos</button>
-        <button class="btn btn-borde btn-chico" data-sorpresa ${n ? '' : 'disabled'}>🎲 Que decida la suerte</button>
+        <div class="mazo">${Object.keys(JUEGOS).map((k) => naipe(k, `data-juego="${k}" ${alcanza(k, n) ? '' : 'disabled'}`)).join('')}</div>
+        <div class="lobby-botones"><button class="btn btn-principal btn-chico" data-mix ${n ? '' : 'disabled'}>🎉 Mix de juegos</button>
+        <button class="btn btn-borde btn-chico" data-sorpresa ${n ? '' : 'disabled'}>🎲 Que decida la suerte</button></div>
       </div></div>`;
   }
 
@@ -500,7 +499,7 @@
     const g = c.getContext('2d');
     c.width = innerWidth;
     c.height = innerHeight;
-    const colores = ['#ffc247', '#35d6f5', '#7d86ff', '#2fdc97', '#ff6480', '#f4f6ff'];
+    const colores = ['#ffd23f', '#35d6f5', '#a9adff', '#2fdc97', '#ff6480', '#ffffff'];
     const n = 170;
     const papeles = Array.from({ length: n }, (_, i) => ({
       x: Math.random() * c.width, y: -Math.random() * c.height, vy: 2 + Math.random() * 3.5,
@@ -534,6 +533,7 @@
 
   // ── Ciclo principal ──
   function pintar() {
+    pintarFondo(S.r ? S.game : '');
     pintarMarcador();
     pintarControles();
     pintarControl();

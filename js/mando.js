@@ -2,11 +2,11 @@
 (function () {
   'use strict';
 
-  const { JUEGOS, PAQUETES, pedirTexto, personas, alcanza, juegoAlAzar, $, esc, toast } = window.NDJ;
+  const { naipe, pasos, JUEGOS, PAQUETES, pedirTexto, personas, alcanza, juegoAlAzar, $, esc, toast } = window.NDJ;
   let S = null;
   let ctx = {};               // { oculto, libre, actor }: qué está viendo esta persona
   let enlace = null;          // { enviar, repintar }
-  let abierto = false;
+  let vista = '';             // hoja abierta: control, mix, paquete, equipos o juego:clave
   let ocupado = '';
   let anterior = '';
   let rondas = 2;             // por juego
@@ -68,24 +68,52 @@
 
   const opciones = (cmd, dato, lista, actual) => lista.map(([v, texto]) => `<button data-mando="${cmd}" data-${dato}="${v}" aria-pressed="${v === actual}" ${ocupado ? 'disabled' : ''}>${texto}</button>`).join('');
 
-  /** Lista de juegos en el celular de quien tiene el control. */
-  function lobby(estado, equipos) {
+  const cabeza = (titulo) => `<header><h2>${titulo}</h2><button class="btn-cerrar" data-mando="cerrar" aria-label="Cerrar">✕</button></header>`;
+  const cuantasRondas = (texto) => `<div class="ajuste" role="group" aria-label="${texto}"><p>${texto}</p><div class="tramos">${[1, 2, 3, 5].map((x) => `<button data-mando="rondas" data-n="${x}" aria-pressed="${x === rondas}">${x}</button>`).join('')}</div></div>`;
+  const ver = (que, extra = '') => `data-mando="ver" data-ver="${que}" ${extra}`;
+
+  /** Lo primero que ve quien tiene el control: la baraja. Cada detalle se abre en su propia hoja. */
+  function lobby(estado) {
     const eq = estado.equipos;
     const n = personas(estado.players);
-    const enMix = delMix(n).length;
-    return `<div class="elige"><h2>Elige un juego</h2>
-      <p class="nota">${n === 1 ? 'Solo estás tú.' : `Hay ${n} personas.`}${n < 3 ? ' Los bots completan la mesa.' : ''}</p>
-      <div class="rondas" role="group" aria-label="Rondas por juego"><span>Rondas por juego</span>${[1, 2, 3, 5].map((x) => `<button data-mando="rondas" data-n="${x}" aria-pressed="${x === rondas}">${x}</button>`).join('')}</div>
-      <div class="ajuste" role="group" aria-label="Paquete de preguntas"><p>¿Quiénes juegan?</p><div class="chips">${opciones('paquete', 'paquete', Object.entries(PAQUETES), estado.paquete || '')}</div></div>
-      <div class="rondas" role="group" aria-label="Equipos"><span>Equipos</span>${opciones('equipos', 'n', [[0, 'No'], [2, '2'], [3, '3'], [4, '4']], eq ? eq.lista.length : 0)}</div>
-      ${eq ? `${equipos}<p class="nota">Toca a alguien para cambiarlo de equipo. Cada equipo suma el promedio de su gente.</p>${boton('revolver', '🔀 Revolver equipos')}` : ''}
-      <button class="juego mix" data-mando="mix" ${n && enMix > 1 && !ocupado ? '' : 'disabled'}><span>🎉</span><div><strong>Mix de juegos</strong><small>${ocupado === 'mix' ? 'Preparando la ronda' : enMix < 2 ? 'Elige al menos 2 juegos' : `${enMix * rondas} rondas alternando ${enMix} juegos, la última vale doble`}</small></div></button>
-      <div class="en-mix" role="group" aria-label="Juegos del mix"><p class="nota">Toca para quitar o poner juegos en el mix:</p>${Object.keys(JUEGOS).map((k) => `<button data-mando="enmix" data-juego="${k}" aria-pressed="${!fuera.includes(k) && alcanza(k, n)}" aria-label="${esc(JUEGOS[k].corto)}" title="${esc(JUEGOS[k].corto)}" ${alcanza(k, n) ? '' : 'disabled'}>${JUEGOS[k].icono}</button>`).join('')}</div>
-      <p class="nota">O juega uno solo:</p>
-      ${Object.keys(JUEGOS).map((k) => `<button class="juego g-${k}" data-mando="start" data-juego="${k}" ${alcanza(k, n) && !ocupado ? '' : 'disabled'}>
-        <span>${JUEGOS[k].icono}</span><div><strong>${esc(JUEGOS[k].corto)}</strong><small>${ocupado === `start:${k}` ? 'Preparando la ronda' : esc(JUEGOS[k].nota)}</small></div></button>`).join('')}
-      ${boton('sorpresa', '🎲 Que decida la suerte', 'btn-borde', n ? '' : 'disabled')}
-      <button class="btn btn-chico btn-borde" data-invitar>📲 Invitar a más personas</button></div>`;
+    const mesa = estado.players.filter((p) => p.joined);
+    return `<div class="elige">
+      <button class="mesa-tira" data-invitar><span class="caras">${mesa.map((p) => `<b>${esc(p.avatar)}</b>`).join('')}</span><span>${n === 1 ? 'Solo estás tú' : `${n} personas`}</span><em>Invitar</em></button>
+      <div class="ajustes"><button ${ver('paquete')}><small>Preguntas</small><b>${esc(PAQUETES[estado.paquete || ''])}</b></button>
+        <button ${ver('equipos')}><small>Equipos</small><b>${eq ? eq.lista.map((q) => esc(q.icono)).join(' ') : 'Sin equipos'}</b></button></div>
+      <h2>¿Qué jugamos?</h2>
+      <button class="mix" ${ver('mix', n ? '' : 'disabled')}><span>🎉</span><span><strong>Mix de juegos</strong><small>Varios seguidos y podio al final</small></span></button>
+      <div class="mazo">${Object.keys(JUEGOS).map((k) => naipe(k, ver(`juego:${k}`, alcanza(k, n) ? '' : 'disabled'))).join('')}
+        <button class="naipe azar" data-mando="sorpresa" ${n && !ocupado ? '' : 'disabled'}><span>🎲</span><strong>Que decida la suerte</strong></button></div>
+      ${n < 3 ? '<p class="nota">Si son menos de 3, los bots completan la mesa.</p>' : ''}</div>`;
+  }
+
+  function hojaJuego(k) {
+    return `<div class="panel-caja g-${k}">${cabeza(`${JUEGOS[k].icono} ${esc(JUEGOS[k].nombre)}`)}${pasos(k)}${cuantasRondas('¿Cuántas rondas?')}
+      <button class="btn btn-principal btn-fijo" data-mando="start" data-juego="${k}" ${ocupado ? 'disabled' : ''}>${ocupado ? 'Preparando la ronda' : 'Empezar'}</button></div>`;
+  }
+  function hojaMix() {
+    const n = personas(S.players);
+    const van = delMix(n);
+    return `<div class="panel-caja">${cabeza('🎉 Arma el mix')}<p class="nota">Toca las cartas para quitarlas o ponerlas. La última ronda vale doble.</p>
+      <div class="panel-botones">${boton('cinco', '🎲 Cinco al azar')}${boton('todos', 'Poner todos')}</div>
+      <div class="mazo mazo-chico">${Object.keys(JUEGOS).map((k) => naipe(k, `data-mando="enmix" data-juego="${k}" aria-pressed="${van.includes(k)}" ${alcanza(k, n) ? '' : 'disabled'}`)).join('')}</div>
+      ${cuantasRondas('¿Cuántas rondas de cada juego?')}
+      <button class="btn btn-principal btn-fijo" data-mando="mix" ${van.length > 1 && !ocupado ? '' : 'disabled'}>${ocupado ? 'Preparando la ronda' : van.length < 2 ? 'Elige al menos 2 juegos' : `Empezar: ${van.length} juegos, ${van.length * rondas} rondas`}</button></div>`;
+  }
+  const hojaPaquete = () => `<div class="panel-caja">${cabeza('¿Quiénes juegan?')}<p class="nota">Las preguntas cambian según el grupo.</p><div class="lista-opciones">${opciones('paquete', 'paquete', Object.entries(PAQUETES), S.paquete || '')}</div></div>`;
+  function hojaEquipos() {
+    const eq = S.equipos;
+    return `<div class="panel-caja">${cabeza('Equipos')}<div class="tramos">${opciones('equipos', 'n', [[0, 'Sin equipos'], [2, '2'], [3, '3'], [4, '4']], eq ? eq.lista.length : 0)}</div>
+      ${eq ? `${ctx.equipos}<p class="nota">Toca a alguien para cambiarlo de equipo. En cada ronda, el equipo suma el promedio de su gente.</p>${boton('revolver', '🔀 Revolver equipos')}` : '<p class="nota">Cada quien juega por su cuenta.</p>'}
+      <button class="btn btn-principal btn-fijo" data-mando="cerrar">Listo</button></div>`;
+  }
+  function hojaActual() {
+    if (!vista) return '';
+    if (vista === 'control') return hoja();
+    if (vista === 'mix') return hojaMix();
+    if (vista === 'paquete') return hojaPaquete();
+    return vista === 'equipos' ? hojaEquipos() : hojaJuego(vista.slice(6));
   }
 
   function hoja() {
@@ -101,7 +129,7 @@
     const actores = S.phase === 'READY' ? m.enRonda.filter((id) => id !== m.actor) : [];
     const mesa = S.players.filter((p) => p.joined);
     const yo = S.yo.id;
-    return `<div class="panel-caja"><header><h2>Control</h2><button class="btn btn-chico btn-borde" data-mando="cerrar">Cerrar</button></header>
+    return `<div class="panel-caja">${cabeza('Control')}
       <section><h3>Partida</h3><div class="panel-botones">${partida}</div></section>
       ${actores.length ? `<section><h3>Que actúe otra persona</h3><div class="panel-botones">${actores.map((id) => boton('setActor', `${esc(jugador(id).avatar)} ${esc(jugador(id).nombre)}`, 'btn-borde', `data-actor="${esc(id)}"`)).join('')}</div></section>` : ''}
       ${!S.pantalla ? '' : `<section><h3>Sonido de la pantalla</h3><div class="panel-botones">${interruptor('musica', '🎵 Música')}${interruptor('voces', '🎙️ Voces')}</div>
@@ -115,22 +143,28 @@
   }
 
   function poner(el, html) {
-    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+    if (el.dataset.html !== html) {
+      // Al redibujar una hoja abierta se conserva hasta dónde se había bajado.
+      const y = el.firstElementChild ? el.firstElementChild.scrollTop : 0;
+      el.innerHTML = html;
+      el.dataset.html = html;
+      if (y && el.firstElementChild) el.firstElementChild.scrollTop = y;
+    }
     el.hidden = !html;
   }
 
   function pintar(estado, contexto) {
     S = estado;
     ctx = contexto;
-    if (!S.mando) abierto = false;
+    if (!S.mando || (S.phase !== 'LOBBY' && vista !== 'control')) vista = '';
     const f = fijos();
     poner($('#mando'), f);
     $('#player').classList.toggle('con-mando', !!f);
-    poner($('#panel'), abierto ? hoja() : '');
+    poner($('#panel'), hojaActual());
   }
 
   function ocultar() {
-    abierto = false;
+    vista = '';
     poner($('#mando'), '');
     poner($('#panel'), '');
     $('#player').classList.remove('con-mando');
@@ -142,7 +176,7 @@
     enlace.repintar();
     try {
       await enlace.enviar(extra);
-      if (cerrar) abierto = false;
+      if (cerrar) vista = '';
     } catch (e) {
       toast(e.message);
     } finally {
@@ -151,24 +185,31 @@
     }
   }
 
+  let origen = '';            // qué botón abrió la hoja, para devolverle el foco al cerrarla
+  function abrirHoja(cual) {
+    if (cual) origen = cual === 'control' ? '[data-mando=abrir]' : `[data-ver="${cual}"]`;
+    vista = cual;
+    enlace.repintar();
+    const foco = $(cual ? '#panel [data-mando=cerrar]' : origen || '[data-mando=abrir]');
+    if (foco) foco.focus({ preventScroll: true });
+  }
+
   function tocar(b) {
     const cmd = b.dataset.mando;
-    if (cmd === 'abrir' || cmd === 'cerrar') {
-      abierto = cmd === 'abrir';
-      enlace.repintar();
-      const foco = abierto ? $('#panel [data-mando=cerrar]') : $('[data-mando=abrir]');
-      if (foco) foco.focus({ preventScroll: true });
-      return;
-    }
+    if (cmd === 'abrir' || cmd === 'cerrar' || cmd === 'ver') { abrirHoja(cmd === 'abrir' ? 'control' : cmd === 'ver' ? b.dataset.ver : ''); return; }
     if (cmd === 'rondas') {
       rondas = Number(b.dataset.n);
       try { localStorage.setItem('ndj_rondas', rondas); } catch (e) { /* modo privado */ }
       enlace.repintar();
       return;
     }
-    if (cmd === 'enmix') {
+    if (cmd === 'enmix' || cmd === 'cinco' || cmd === 'todos') {
       const k = b.dataset.juego;
-      fuera = fuera.includes(k) ? fuera.filter((x) => x !== k) : fuera.concat(k);
+      if (cmd === 'todos') fuera = [];
+      else if (cmd === 'cinco') {
+        const van = Object.keys(JUEGOS).filter((x) => alcanza(x, personas(S.players))).map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).slice(0, 5).map((x) => x[1]);
+        fuera = Object.keys(JUEGOS).filter((x) => !van.includes(x));
+      } else fuera = fuera.includes(k) ? fuera.filter((x) => x !== k) : fuera.concat(k);
       try { localStorage.setItem('ndj_fuera', JSON.stringify(fuera)); } catch (e) { /* modo privado */ }
       enlace.repintar();
       return;
@@ -203,7 +244,7 @@
       mandar(cmd, orden(cmd, { que, valor: que === 'volumen' ? s.volumen + Number(b.dataset.paso) : !s[que] }));
     } else if (cmd === 'quitarbot') mandar(cmd, orden('bot', { quitar: true }));
     else if (cmd === 'bot') mandar(cmd, orden(cmd));
-    else if (cmd === 'paquete') mandar(cmd, orden(cmd, { valor: b.dataset.paquete }));
+    else if (cmd === 'paquete') mandar(cmd, orden(cmd, { valor: b.dataset.paquete }), true);
     else if (cmd === 'equipos') mandar(cmd, orden(cmd, { n: Number(b.dataset.n) }));
     else if (cmd === 'moverEquipo') mandar(cmd, orden(cmd, { target: b.dataset.target }));
     else if (cmd === 'pausa') mandar(cmd, orden(cmd, { valor: !S.plan.pausa }));
@@ -215,8 +256,8 @@
 
   function iniciar(funciones) {
     enlace = funciones;
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierto) { abierto = false; enlace.repintar(); } });
-    $('#panel').addEventListener('click', (e) => { if (e.target.id === 'panel') { abierto = false; enlace.repintar(); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && vista) abrirHoja(''); });
+    $('#panel').addEventListener('click', (e) => { if (e.target.id === 'panel') abrirHoja(''); });
   }
 
   window.NDJ.mando = { iniciar, pintar, ocultar, lobby, tocar };

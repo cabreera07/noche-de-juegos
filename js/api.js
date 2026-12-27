@@ -4,19 +4,32 @@
 
   const CFG = window.CONFIG;
   const JUEGOS = {
-    mas: { nombre: '¿Quién es más probable que...?', corto: 'Más probable', icono: '👉', nota: 'Voten en secreto por alguien de la mesa' },
-    impostor: { nombre: 'El Impostor', corto: 'El Impostor', icono: '🎭', nota: 'Todos saben la palabra menos uno' },
-    locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Pónganle el peor final a la frase' },
-    mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas', minimo: 2 },
-    trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj' },
-    conoces: { nombre: '¿Qué tanto me conoces?', corto: '¿Me conoces?', icono: '💛', nota: 'Adivinen qué contestaría esa persona' },
-    ojo: { nombre: 'Al Ojo', corto: 'Al Ojo', icono: '🎯', nota: 'Nadie sabe el número: gana el más cercano' },
-    cuento: { nombre: 'Puro Cuento', corto: 'Puro Cuento', icono: '🤥', nota: 'Inventen una mentira y descubran la verdad' },
-    emojis: { nombre: 'Adivina con Emojis', corto: 'Emojis', icono: '🧩', nota: 'Película, dicho o comida. Gana el más rápido' },
-    adivinanza: { nombre: 'Adivinanzas', corto: 'Adivinanzas', icono: '🦉', nota: 'Las de siempre, contra reloj' },
-    prefieres: { nombre: '¿Qué prefieres?', corto: '¿Qué prefieres?', icono: '⚖️', nota: 'Dos opciones. Suma quien elija con la mayoría' },
-    prohibida: { nombre: 'Palabra Prohibida', corto: 'Palabra Prohibida', icono: '🚫', nota: 'Describe sin decir las palabras vetadas. Desde 2', minimo: 2 },
-    basta: { nombre: '¡Basta!', corto: '¡Basta!', icono: '✋', nota: 'Una letra, cinco categorías y a correr' }
+    mas: { nombre: '¿Quién es más probable que...?', corto: 'Más probable', icono: '👉', nota: 'Voten en secreto por alguien de la mesa',
+      pasos: ['Sale una pregunta: ¿quién es más probable que…?', 'Cada quien vota en secreto por alguien de la mesa.', 'Ganan 100 puntos quienes votaron por la persona más señalada.'] },
+    impostor: { nombre: 'El Impostor', corto: 'El Impostor', icono: '🎭', nota: 'Todos saben la palabra menos uno',
+      pasos: ['Todos ven la misma palabra, menos una persona: el impostor.', 'Por turnos, cada quien dice una pista corta sin regalar la palabra.', 'Voten. Si lo atrapan, cada quien gana 100. Si se escapa, gana 250.'] },
+    locas: { nombre: 'Respuestas Locas', corto: 'Respuestas Locas', icono: '🃏', nota: 'Pónganle el peor final a la frase',
+      pasos: ['Sale una frase con un espacio en blanco.', 'Elige la carta con el final más absurdo.', 'Voten por la mejor. Cada voto recibido vale 100 puntos.'] },
+    mimica: { nombre: 'Mímica', corto: 'Mímica', icono: '🙌', nota: '60 segundos sin hablar. Desde 2 personas', minimo: 2,
+      pasos: ['Una persona actúa las palabras de su celular, sin hablar.', 'Los demás gritan la respuesta. Tiene 60 segundos.', 'A distancia, háganlo por videollamada.'] },
+    trivia: { nombre: 'Trivia', corto: 'Trivia', icono: '🧠', nota: 'Cultura general contra reloj',
+      pasos: ['Sale una pregunta con cuatro opciones.', 'Tienes 25 segundos para contestar.', 'Acertar vale 100, y quien acierta primero suma 50 más.'] },
+    conoces: { nombre: '¿Qué tanto me conoces?', corto: '¿Me conoces?', icono: '💛', nota: 'Adivinen qué contestaría esa persona',
+      pasos: ['La pregunta es sobre una persona de la mesa, que contesta con la verdad.', 'Los demás adivinan qué va a contestar.', 'Adivinar vale 100. Esa persona gana 50 por cada acierto, hasta 200.'] },
+    ojo: { nombre: 'Al Ojo', corto: 'Al Ojo', icono: '🎯', nota: 'Nadie sabe el número: gana el más cercano',
+      pasos: ['La respuesta es un número que casi nadie sabe.', 'Escribe tu mejor cálculo.', 'El más cercano gana 150, o 250 si es exacto.'] },
+    cuento: { nombre: 'Puro Cuento', corto: 'Puro Cuento', icono: '🤥', nota: 'Inventen una mentira y descubran la verdad',
+      pasos: ['Sale un dato real al que le falta una parte.', 'Inventa una mentira que suene verdadera.', 'Descubrir la verdad vale 100. Cada persona que caiga en tu mentira, 50.'] },
+    emojis: { nombre: 'Adivina con Emojis', corto: 'Emojis', icono: '🧩', nota: 'Película, dicho o comida. Gana el más rápido',
+      pasos: ['Los emojis esconden una película, un dicho o una comida.', 'Escribe la respuesta. Puedes intentar las veces que quieras.', 'Entre más rápido, más puntos: 150, 125, 100 y 75.'] },
+    adivinanza: { nombre: 'Adivinanzas', corto: 'Adivinanzas', icono: '🦉', nota: 'Las de siempre, contra reloj',
+      pasos: ['Sale una adivinanza de las de siempre.', 'Escribe la respuesta. A media ronda aparecen ayudas.', 'Entre más rápido, más puntos: 150, 125, 100 y 75.'] },
+    prefieres: { nombre: '¿Qué prefieres?', corto: '¿Qué prefieres?', icono: '⚖️', nota: 'Dos opciones. Suma quien elija con la mayoría',
+      pasos: ['Salen dos opciones y hay que elegir una.', 'Contesta lo que de verdad prefieras.', 'Quedar con la mayoría vale 100. Si hay empate, 50 para cada quien.'] },
+    prohibida: { nombre: 'Palabra Prohibida', corto: 'Palabra Prohibida', icono: '🚫', nota: 'Describe sin decir las palabras vetadas. Desde 2', minimo: 2,
+      pasos: ['Una persona describe una palabra sin decirla, ni las cuatro prohibidas.', 'Los demás adivinan. Alguien vigila que no haga trampa.', 'Cada acierto vale 100 y cada falta quita 50.'] },
+    basta: { nombre: '¡Basta!', corto: '¡Basta!', icono: '✋', nota: 'Una letra, cinco categorías y a correr',
+      pasos: ['Sale una letra y cinco categorías.', 'Escribe una palabra para cada una. Si las completas, grita ¡BASTA!', 'Respuesta única, 50 puntos. Repetida, 25.'] }
   };
   const PAQUETES = {
     '': '🎲 General', amigos: '🍻 Amigos', familia: '🏡 Familia', ninos: '🧒 Niños', trabajo: '💼 Trabajo', pareja: '💞 Pareja', fiestas: '🎄 Navidad y Año Nuevo'
@@ -71,12 +84,12 @@
       return '<p>No cargó el código QR. Usen el enlace o el código de la mesa.</p>';
     }
   }
-  /** La última partida abierta en esta pantalla, por si se cerró sin querer. */
+  /** La última partida abierta en este aparato, como pantalla o como celular, por si se cerró sin querer. */
   function mesaReciente() {
-    try { const m = JSON.parse(localStorage.getItem(CLAVE_MESA)); return m && Date.now() - m.t < 12 * 3600000 ? limpiarCodigo(m.sala) : ''; } catch (e) { return ''; }
+    try { const m = JSON.parse(localStorage.getItem(CLAVE_MESA)); return m && Date.now() - m.t < 12 * 3600000 && limpiarCodigo(m.sala) ? { sala: limpiarCodigo(m.sala), vista: m.vista || 'pantalla' } : null; } catch (e) { return null; }
   }
-  function recordarMesa(codigo) {
-    try { if (codigo) localStorage.setItem(CLAVE_MESA, JSON.stringify({ sala: codigo, t: Date.now() })); else localStorage.removeItem(CLAVE_MESA); } catch (e) { /* modo privado */ }
+  function recordarMesa(codigo, vista) {
+    try { if (codigo) localStorage.setItem(CLAVE_MESA, JSON.stringify({ sala: codigo, vista, t: Date.now() })); else localStorage.removeItem(CLAVE_MESA); } catch (e) { /* modo privado */ }
   }
 
   /** Ventana con el QR y el enlace de esta mesa, para invitar desde cualquier celular. */
@@ -108,6 +121,22 @@
     d.showModal();
     $('input', d).select();
     return new Promise((ok) => d.addEventListener('close', () => { const t = $('input', d); ok(d.returnValue === 'si' && t ? t.value.trim() : null); }, { once: true }));
+  }
+
+  /** Un juego como carta de lotería: el mismo color y dibujo en la baraja, la tele y el celular. */
+  const naipe = (k, atributos = '') => `<button class="naipe g-${k}" ${atributos}><span>${JUEGOS[k].icono}</span><strong>${esc(JUEGOS[k].corto)}</strong></button>`;
+  const pasos = (k) => `<ol class="pasos">${JUEGOS[k].pasos.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>`;
+  function verReglas(k) {
+    const d = $('#invitar');
+    d.innerHTML = `<div class="invitar-caja"><h2>${JUEGOS[k].icono} ${esc(JUEGOS[k].nombre)}</h2>${pasos(k)}<button class="btn btn-principal" data-cerrar>Entendido</button></div>`;
+    d.onclick = (e) => { if (e.target === d || e.target.closest('[data-cerrar]')) d.close(); };
+    d.showModal();
+  }
+  /** El color del juego inunda toda la pantalla; sin juego vuelve el azul de la casa. */
+  function pintarFondo(juego) {
+    if (document.body.dataset.juego === (juego || '')) return;
+    document.body.dataset.juego = juego || '';
+    $('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--fondo').trim();
   }
 
   let toastTimer;
@@ -258,15 +287,27 @@
     const previa = mesaReciente();
     const volver = $('#volver-mesa');
     volver.hidden = !previa;
-    volver.textContent = `Volver a la pantalla de la mesa ${previa}`;
-    volver.onclick = () => abrir(previa, 'pantalla');
+    volver.textContent = previa ? `Volver a mi partida ${previa.sala}` : '';
+    volver.onclick = () => abrir(previa.sala, previa.vista);
     const campo = $('#codigo');
-    campo.addEventListener('input', () => { campo.value = limpiarCodigo(campo.value); });
+    const modo = $('#modo-pantalla');
+    const entrar = () => abrir(campo.value, modo.getAttribute('aria-pressed') === 'true' ? 'pantalla' : 'jugador');
+    // Con el código completo entra solo: no hay que buscar otro botón.
+    campo.addEventListener('input', () => {
+      campo.value = limpiarCodigo(campo.value);
+      if (campo.value.length === 6) { campo.blur(); poner('Entrando a la partida…'); entrar(); }
+    });
+    modo.addEventListener('click', () => {
+      const si = modo.getAttribute('aria-pressed') !== 'true';
+      modo.setAttribute('aria-pressed', String(si));
+      modo.textContent = si ? 'Cancelar' : 'Conectar esta pantalla a una partida';
+      $('#form-codigo label').textContent = si ? 'Código de la partida que se verá aquí' : '¿Tienes un código?';
+      campo.focus();
+    });
     $('#form-codigo').addEventListener('submit', (e) => {
       e.preventDefault();
-      const c = limpiarCodigo(campo.value);
-      if (c.length < 6) { poner('El código tiene 6 letras y números. Pídeselo a quien creó la partida.'); campo.focus(); return; }
-      abrir(c, e.submitter && e.submitter.value === 'pantalla' ? 'pantalla' : 'jugador');
+      poner('El código tiene 6 letras y números. Pídeselo a quien creó la partida.');
+      campo.focus();
     });
     $$('#entrada [data-crear]').forEach((b) => b.addEventListener('click', async () => {
       const botones = $$('#entrada button');
@@ -286,17 +327,20 @@
 
   /** La mesa del enlace ya no existe: portada con el motivo. */
   function perderMesa(motivo) {
-    if (mesaReciente() === sala) recordarMesa('');
+    const previa = mesaReciente();
+    if (previa && previa.sala === sala) recordarMesa('');
     try { sessionStorage.setItem('ndj_aviso', motivo); } catch (e) { /* modo privado */ }
     abrir('', '');
   }
 
   function arrancar() {
-    $$('.cartel-focos').forEach((f) => { f.innerHTML = '<i></i>'.repeat(15); });
+    $$('.abanico').forEach((f) => { f.innerHTML = ['trivia', 'mimica', 'impostor', 'basta', 'conoces'].map((k) => `<div class="naipe g-${k}"><span>${JUEGOS[k].icono}</span><strong>${esc(JUEGOS[k].corto)}</strong></div>`).join(''); });
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-ir]');
       if (b) abrir('', '');
       if (e.target.closest('[data-invitar]')) invitar();
+      const reglas = e.target.closest('[data-reglas]');
+      if (reglas) verReglas(reglas.dataset.reglas);
     });
     // iOS: sin zoom por pellizco ni menús al mantener presionado.
     document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -304,7 +348,7 @@
     const configurado = /^https?:\/\//.test(CFG.API_URL);
     // El enlace del QR solo trae la mesa: abre directo el celular.
     const vista = sala ? location.hash.slice(1) || 'jugador' : '';
-    if (vista === 'pantalla') recordarMesa(sala);
+    if (sala && ['pantalla', 'jugador'].includes(vista) && window.parent === window) recordarMesa(sala, vista);
     if (configurado && vista === 'pantalla') { document.documentElement.classList.add('en-pantalla'); $('#host').hidden = false; window.NDJ.host.iniciar(); return; }
     if (configurado && vista === 'jugador') { $('#player').hidden = false; window.NDJ.player.iniciar(); return; }
     if (configurado && vista === 'solo') {
@@ -331,7 +375,7 @@
   }
 
   window.NDJ = {
-    cuentaMix, finLectura, JUEGOS, PAQUETES, pedirTexto, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, numero, versos, sala, qr, enlaceMesa, perderMesa,
+    naipe, pasos, pintarFondo, cuentaMix, finLectura, JUEGOS, PAQUETES, pedirTexto, personas, alcanza, juegoAlAzar, $, $$, esc, esperar, completar, toast, ahora, numero, versos, sala, qr, enlaceMesa, perderMesa,
     api: { get, post, crearSync }, pintarConexion, mantenerDespierto
   };
   document.addEventListener('DOMContentLoaded', arrancar);
